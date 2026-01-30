@@ -118,7 +118,13 @@ class DisasterAlert {
        timestamp = timestamp ?? DateTime.now(),
        contentHash =
            contentHash ??
-           _generateContentHash(title, description, latitude, longitude);
+           _generateContentHash(
+             title,
+             description,
+             latitude,
+             longitude,
+             timestamp ?? DateTime.now(),
+           );
 
   /// Generate a unique content hash for deduplication
   static String _generateContentHash(
@@ -126,9 +132,12 @@ class DisasterAlert {
     String description,
     double lat,
     double lng,
+    DateTime? timestamp,
   ) {
+    final ts = timestamp?.millisecondsSinceEpoch ?? 0;
+    // Include timestamp in hash to differentiate between identical alerts at different times (e.g. repetitive test alerts)
     final content =
-        '$title|$description|${lat.toStringAsFixed(2)}|${lng.toStringAsFixed(2)}';
+        '$title|$description|${lat.toStringAsFixed(4)}|${lng.toStringAsFixed(4)}|$ts';
     return md5.convert(utf8.encode(content)).toString();
   }
 
