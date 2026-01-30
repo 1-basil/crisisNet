@@ -15,18 +15,25 @@ void main() async {
   // Load environment config FIRST
   await EnvConfig.init();
 
-  // Initialize Firebase ONCE
-  await Firebase.initializeApp(
-    options: FirebaseOptions(
-      apiKey: EnvConfig.firebaseApiKey,
-      authDomain: EnvConfig.firebaseAuthDomain,
-      projectId: EnvConfig.firebaseProjectId,
-      storageBucket: EnvConfig.firebaseStorageBucket,
-      messagingSenderId: EnvConfig.firebaseMessagingSenderId,
-      appId: EnvConfig.firebaseAppId,
-      databaseURL: EnvConfig.firebaseDatabaseUrl,
-    ),
-  );
+  // Initialize Firebase ONCE (check if already initialized to prevent hot reload errors)
+  try {
+    await Firebase.initializeApp(
+      options: FirebaseOptions(
+        apiKey: EnvConfig.firebaseApiKey,
+        authDomain: EnvConfig.firebaseAuthDomain,
+        projectId: EnvConfig.firebaseProjectId,
+        storageBucket: EnvConfig.firebaseStorageBucket,
+        messagingSenderId: EnvConfig.firebaseMessagingSenderId,
+        appId: EnvConfig.firebaseAppId,
+        databaseURL: EnvConfig.firebaseDatabaseUrl,
+      ),
+    );
+  } catch (e) {
+    // Firebase already initialized (e.g., during hot reload)
+    if (!e.toString().contains('duplicate-app')) {
+      rethrow; // Re-throw if it's a different error
+    }
+  }
 
   // System UI
   SystemChrome.setSystemUIOverlayStyle(

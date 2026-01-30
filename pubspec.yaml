@@ -28,7 +28,10 @@ dependencies:
   # Location Services
   geolocator: ^11.0.0
   geocoding: ^2.1.1
-  # mapbox_maps_flutter: ^2.1.0  # Uncomment for Android/iOS builds (not supported on Windows/Linux)
+  
+  # Maps - OpenStreetMap (works on all platforms)
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.1
   
   # Networking & Mesh
   connectivity_plus: ^5.0.2

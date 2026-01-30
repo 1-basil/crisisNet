@@ -298,7 +298,13 @@ class AppProvider extends ChangeNotifier {
   Future<void> toggleMeshNetwork(bool enabled) async {
     await _localStorage.setMeshNetworkEnabled(enabled);
     if (enabled) {
-      await _meshNetwork.start();
+      // Initialize first, then start
+      final initialized = await _meshNetwork.initialize();
+      if (initialized) {
+        await _meshNetwork.start();
+      } else {
+        _error = 'Failed to initialize mesh network. Check permissions.';
+      }
     } else {
       await _meshNetwork.stop();
     }

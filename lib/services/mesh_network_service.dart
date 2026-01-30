@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:nearby_connections/nearby_connections.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/env_config.dart';
 import '../models/alert_model.dart';
@@ -60,6 +61,14 @@ class MeshNetworkService {
     if (_isInitialized) return true;
 
     try {
+      // Request required permissions for Nearby Connections
+      final permissionsGranted = await _requestPermissions();
+      if (!permissionsGranted) {
+        debugPrint('Mesh network: Required permissions not granted');
+        _updateStatus(MeshNetworkStatus.error);
+        return false;
+      }
+
       // Generate or retrieve device ID
       final prefs = await SharedPreferences.getInstance();
       _deviceId = prefs.getString('mesh_device_id');
@@ -80,9 +89,68 @@ class MeshNetworkService {
 
       _isInitialized = true;
       _updateStatus(MeshNetworkStatus.initialized);
+      debugPrint('Mesh network initialized successfully');
       return true;
     } catch (e) {
       debugPrint('Mesh network initialization failed: $e');
+      _updateStatus(MeshNetworkStatus.error);
+      return false;
+    }
+  }
+
+  /// Request all required permissions for mesh networking
+  Future<bool> _requestPermissions() async {
+    try {
+      debugPrint('Mesh network: Requesting permissions...');
+
+      // Request location permission (required for Nearby Connections)
+      final locationStatus = await Permission.locationWhenInUse.request();
+      if (!locationStatus.isGranted) {
+        debugPrint('Location permission denied: $locationStatus');
+        return false;
+      }
+      debugPrint('Location permission granted');
+
+      // Request Bluetooth permissions (Android 12+)
+      final bluetoothScan = await Permission.bluetoothScan.request();
+      if (!bluetoothScan.isGranted) {
+        debugPrint('Bluetooth scan permission denied: $bluetoothScan');
+        // Continue anyway, might work on older Android versions
+      } else {
+        debugPrint('Bluetooth scan permission granted');
+      }
+
+      final bluetoothAdvertise = await Permission.bluetoothAdvertise.request();
+      if (!bluetoothAdvertise.isGranted) {
+        debugPrint(
+          'Bluetooth advertise permission denied: $bluetoothAdvertise',
+        );
+        // Continue anyway
+      } else {
+        debugPrint('Bluetooth advertise permission granted');
+      }
+
+      final bluetoothConnect = await Permission.bluetoothConnect.request();
+      if (!bluetoothConnect.isGranted) {
+        debugPrint('Bluetooth connect permission denied: $bluetoothConnect');
+        // Continue anyway
+      } else {
+        debugPrint('Bluetooth connect permission granted');
+      }
+
+      // Request nearby WiFi devices permission (Android 13+)
+      final nearbyWifi = await Permission.nearbyWifiDevices.request();
+      if (!nearbyWifi.isGranted) {
+        debugPrint('Nearby WiFi devices permission denied: $nearbyWifi');
+        // Continue anyway
+      } else {
+        debugPrint('Nearby WiFi devices permission granted');
+      }
+
+      debugPrint('Mesh network: All permissions requested');
+      return true;
+    } catch (e) {
+      debugPrint('Permission request failed: $e');
       return false;
     }
   }

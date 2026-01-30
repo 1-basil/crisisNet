@@ -244,4 +244,44 @@ class AppTheme {
         );
     }
   }
+
+  /// Get icon for alert type
+  static IconData getAlertIcon(String alertType) {
+    switch (alertType.toLowerCase()) {
+      case 'earthquake':
+        return Icons.vibration;
+      case 'tsunami':
+        return Icons.waves;
+      case 'flood':
+        return Icons.water;
+      case 'hurricane':
+      case 'cyclone':
+      case 'typhoon':
+        return Icons.cyclone;
+      case 'tornado':
+        return Icons.tornado;
+      case 'wildfire':
+      case 'fire':
+        return Icons.local_fire_department;
+      case 'volcano':
+        return Icons.volcano;
+      case 'landslide':
+        return Icons.landscape;
+      case 'storm':
+      case 'thunderstorm':
+        return Icons.thunderstorm;
+      case 'drought':
+        return Icons.wb_sunny;
+      case 'heatwave':
+        return Icons.thermostat;
+      case 'coldwave':
+      case 'blizzard':
+        return Icons.ac_unit;
+      case 'pandemic':
+      case 'epidemic':
+        return Icons.coronavirus;
+      default:
+        return Icons.warning_amber;
+    }
+  }
 }

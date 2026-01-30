@@ -1,13 +1,11 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_theme.dart';
-import '../../config/env_config.dart';
 import '../../providers/app_provider.dart';
 import '../../models/alert_model.dart';
+import 'map_widget_mobile.dart';
 
-/// Interactive map screen - Shows Mapbox on mobile, placeholder on desktop
+/// Interactive map screen using OpenStreetMap
 class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
@@ -16,205 +14,110 @@ class MapScreen extends StatefulWidget {
 }
 
 class _MapScreenState extends State<MapScreen> {
-  bool get _isMapSupported {
-    if (kIsWeb) return false;
-    try {
-      return Platform.isAndroid || Platform.isIOS;
-    } catch (_) {
-      return false;
-    }
-  }
+  bool _mapReady = false;
 
   @override
   Widget build(BuildContext context) {
-    final token = EnvConfig.mapboxAccessToken;
-    final hasToken = token.isNotEmpty && !token.contains('your_mapbox');
-
     return Consumer<AppProvider>(
       builder: (context, provider, _) {
-        return CustomScrollView(
-          slivers: [
-            const SliverAppBar(
-              floating: true,
-              backgroundColor: AppTheme.darkBackground,
-              title: Text('Alert Map'),
-            ),
-            SliverFillRemaining(
-              child: Stack(
-                children: [
-                  // Map placeholder (always show on desktop, show on mobile if no token)
-                  _buildPlaceholder(hasToken),
+        final latitude = provider.userLatitude ?? 20.5937;
+        final longitude = provider.userLongitude ?? 78.9629;
 
-                  // Alert count overlay
-                  Positioned(
-                    top: 16,
-                    left: 16,
-                    right: 16,
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: AppTheme.darkSurface.withValues(alpha: 0.95),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppTheme.darkBorder),
-                      ),
-                      child: Row(
-                        children: [
-                          _MapStatItem(
-                            icon: Icons.warning_amber,
-                            label: 'Active Alerts',
-                            value: '${provider.alerts.length}',
-                            color: AppTheme.primaryRed,
-                          ),
-                          const SizedBox(width: 16),
-                          _MapStatItem(
-                            icon: Icons.location_on,
-                            label: 'Your Location',
-                            value:
-                                provider.currentAddress?.split(',').first ??
-                                'Unknown',
-                            color: AppTheme.accentBlue,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Alert list overlay
-                  if (provider.alerts.isNotEmpty)
-                    Positioned(
-                      bottom: 16,
-                      left: 16,
-                      right: 16,
-                      child: SizedBox(
-                        height: 120,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: provider.alerts.length,
-                          itemBuilder: (context, index) {
-                            final alert = provider.alerts[index];
-                            return _MapAlertCard(alert: alert);
-                          },
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildPlaceholder(bool hasToken) {
-    String message;
-    IconData icon;
-
-    if (!_isMapSupported) {
-      message =
-          'Map view is only available on Android and iOS.\n\nRun this app on a mobile device to see the interactive Mapbox map.';
-      icon = Icons.desktop_windows;
-    } else if (!hasToken) {
-      message =
-          'Configure MAPBOX_ACCESS_TOKEN in .env to enable the interactive map view.\n\nGet your free token at mapbox.com';
-      icon = Icons.vpn_key_off;
-    } else {
-      message = 'Map is available! Run on a mobile device.';
-      icon = Icons.map;
-    }
-
-    return Container(
-      color: AppTheme.darkCard,
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                color: AppTheme.accentBlue.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 64, color: AppTheme.accentBlue),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Map View',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 48),
-              child: Text(
-                message,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
-              ),
-            ),
-            const SizedBox(height: 24),
-            // Show alert locations as a list instead
-            if (!_isMapSupported) _buildAlertLocationList(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAlertLocationList() {
-    return Consumer<AppProvider>(
-      builder: (context, provider, _) {
-        if (provider.alerts.isEmpty) {
-          return const Text(
-            'No active alerts',
-            style: TextStyle(color: AppTheme.textMuted),
-          );
-        }
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppTheme.darkSurface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.darkBorder),
-          ),
-          child: Column(
+        return Scaffold(
+          backgroundColor: AppTheme.darkBackground,
+          body: Stack(
             children: [
-              const Text(
-                'Alert Locations',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.textPrimary,
+              // OSM Map (works on all platforms!)
+              buildMapWidget(
+                latitude: latitude,
+                longitude: longitude,
+                alerts: provider.alerts,
+                onMapReady: () {
+                  if (mounted) {
+                    setState(() => _mapReady = true);
+                  }
+                },
+              ),
+
+              // Top overlay - Stats bar
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 8,
+                left: 16,
+                right: 16,
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.darkSurface.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.darkBorder),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      _MapStatItem(
+                        icon: Icons.warning_amber,
+                        label: 'Active Alerts',
+                        value: '${provider.alerts.length}',
+                        color: AppTheme.primaryRed,
+                      ),
+                      const SizedBox(width: 16),
+                      _MapStatItem(
+                        icon: Icons.location_on,
+                        label: 'Your Location',
+                        value:
+                            provider.currentAddress?.split(',').first ??
+                            'Locating...',
+                        color: AppTheme.accentBlue,
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              ...provider.alerts
-                  .take(3)
-                  .map(
-                    (alert) => Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.location_on,
-                            size: 16,
-                            color: AppTheme.getSeverityColor(alert.severity),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '${alert.title} (${alert.latitude.toStringAsFixed(2)}, ${alert.longitude.toStringAsFixed(2)})',
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
+
+              // Bottom overlay - Alert carousel
+              if (provider.alerts.isNotEmpty)
+                Positioned(
+                  bottom: 16,
+                  left: 0,
+                  right: 0,
+                  child: SizedBox(
+                    height: 130,
+                    child: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: provider.alerts.length,
+                      itemBuilder: (context, index) {
+                        final alert = provider.alerts[index];
+                        return _MapAlertCard(alert: alert);
+                      },
                     ),
                   ),
+                ),
+
+              // Loading overlay
+              if (!_mapReady)
+                Container(
+                  color: AppTheme.darkBackground,
+                  child: const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircularProgressIndicator(color: AppTheme.accentBlue),
+                        SizedBox(height: 16),
+                        Text(
+                          'Loading map...',
+                          style: TextStyle(color: AppTheme.textMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         );
@@ -244,8 +147,8 @@ class _MapStatItem extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
+              color: color.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(icon, color: color, size: 20),
           ),
@@ -259,13 +162,14 @@ class _MapStatItem extends StatelessWidget {
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppTheme.textMuted,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
                 Text(
                   value,
                   style: const TextStyle(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.bold,
                     color: AppTheme.textPrimary,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -288,13 +192,20 @@ class _MapAlertCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = AppTheme.getSeverityColor(alert.severity);
     return Container(
-      width: 200,
+      width: 220,
       margin: const EdgeInsets.only(right: 12),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppTheme.darkCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.5)),
+        color: AppTheme.darkCard.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,10 +213,14 @@ class _MapAlertCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
+                  color: color.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: color.withValues(alpha: 0.4)),
                 ),
                 child: Text(
                   alert.severity.toUpperCase(),
@@ -313,26 +228,23 @@ class _MapAlertCard extends StatelessWidget {
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     color: color,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ),
               const Spacer(),
-              const Icon(
-                Icons.location_on,
-                size: 14,
-                color: AppTheme.textMuted,
-              ),
-              Text(
-                '${alert.radiusKm.toInt()}km',
-                style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+              Icon(
+                AppTheme.getAlertIcon(alert.alertType),
+                size: 18,
+                color: color,
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             alert.title,
             style: const TextStyle(
-              fontSize: 13,
+              fontSize: 14,
               fontWeight: FontWeight.w600,
               color: AppTheme.textPrimary,
             ),
@@ -340,9 +252,24 @@ class _MapAlertCard extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
           const Spacer(),
-          Text(
-            '${alert.latitude.toStringAsFixed(2)}, ${alert.longitude.toStringAsFixed(2)}',
-            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+          Row(
+            children: [
+              const Icon(
+                Icons.location_on_outlined,
+                size: 14,
+                color: AppTheme.textMuted,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '${alert.radiusKm.toInt()} km radius',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
