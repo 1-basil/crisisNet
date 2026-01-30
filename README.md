@@ -1,125 +1,192 @@
-# Project Name: Real-Time Disaster Alert & Communication System
+# CrisisNet - Real-Time Disaster Alert & Communication System
 
-## Problem Statement ID: 
-CS04DS
+A Flutter-based disaster alert application that enables **real-time, location-targeted emergency communication** to the public and authorities with hybrid communication capabilities.
 
-## Team Name
-CodeBlaze
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Flutter](https://img.shields.io/badge/Flutter-3.10+-blue.svg)
+![Firebase](https://img.shields.io/badge/Firebase-Enabled-orange.svg)
 
-## College Name
-St Joseph Engineering College
+## 🚨 Features
 
+### Core Functionality
+- **Real-time Disaster Alerts** - Receive instant notifications about emergencies in your area
+- **Location-targeted Alerts** - Only receive alerts relevant to your geographic location
+- **Multiple Alert Sources** - Aggregate data from USGS, GDACS, OpenWeatherMap, and manual triggers
+- **Manual Alert Creation** - Authority users can create and broadcast custom alerts
 
----
+### Hybrid Communication Model
+- **Internet-based SMS** - Send alerts via Twilio or Africa's Talking for connected users
+- **WiFi Direct Mesh** - Peer-to-peer alert sharing without internet
+- **Bluetooth LE Mesh** - Alert propagation through Bluetooth Low Energy
+- **Automatic Failover** - Seamlessly switches between communication methods
 
-## Problem Statement
+### Reliability Features
+- **Message Deduplication** - Content-hash based deduplication prevents duplicate alerts
+- **Hop Limiting** - Configurable maximum mesh network hops (default: 5)
+- **Alert Expiry** - Automatic cleanup of expired alerts
+- **Offline Storage** - Hive-based local storage for offline access
+- **Anti-Flooding** - Cooldown timers prevent alert flooding
 
-Natural and man-made disasters such as floods, earthquakes, cyclones, fires, and industrial accidents require **immediate and reliable communication** between authorities and the public.  
-However, existing systems often suffer from delayed alerts, lack of real-time updates, limited reach, and poor coordination between agencies.
+## 📱 Screenshots
 
-This delay can lead to:
-- Loss of human life  
-- Delayed emergency response  
-- Panic due to misinformation  
-- Inefficient resource allocation  
+*Run the app to see the beautiful dark-themed UI with severity-based styling*
 
-There is a strong need for a **centralized, real-time disaster alert system** that ensures timely, accurate, and multi-channel communication to both authorities and citizens.
+## 🏗️ Architecture
 
----
+```
+lib/
+├── config/
+│   ├── app_theme.dart       # Premium dark theme with gradients
+│   └── env_config.dart      # Environment configuration
+├── models/
+│   ├── alert_model.dart     # Disaster alert data model
+│   └── user_model.dart      # User profile model
+├── services/
+│   ├── alert_manager.dart   # Central alert coordination
+│   ├── firebase_service.dart # Firebase Auth, Firestore, FCM
+│   ├── disaster_source_service.dart # USGS, GDACS, Weather APIs
+│   ├── mesh_network_service.dart # P2P WiFi Direct & Bluetooth
+│   ├── sms_service.dart     # Twilio & Africa's Talking
+│   ├── notification_service.dart # Push & local notifications
+│   ├── location_service.dart # GPS tracking & geocoding
+│   └── local_storage_service.dart # Hive offline storage
+├── providers/
+│   └── app_provider.dart    # State management
+├── widgets/
+│   ├── alert_card.dart      # Alert display card
+│   ├── network_status_widget.dart # Connectivity indicators
+│   └── common_widgets.dart  # Reusable UI components
+├── screens/
+│   ├── auth/
+│   │   └── auth_screen.dart # Sign in/up screen
+│   └── home/
+│       ├── home_screen.dart # Main alert feed
+│       ├── alert_detail_screen.dart # Alert details
+│       ├── create_alert_screen.dart # Create new alerts
+│       ├── map_screen.dart  # Map view
+│       └── settings_screen.dart # App settings
+└── main.dart                # App entry point
+```
 
-## Proposed Solution
-
-We propose a **Real-Time Disaster Alert & Communication System** that enables authorities to instantly broadcast verified disaster alerts to the public while maintaining two-way communication.
-
-Key features include:
-- Centralized alert management dashboard for authorities
-- Real-time alert broadcasting to the public
-- Location-based alert targeting
-- Multi-channel notifications (web, mobile, SMS/email – simulated or real)
-- Live status updates and safety instructions
-- Role-based access for disaster management officials
-
-The system ensures **fast dissemination, reduced misinformation, and improved coordination** during emergency situations.
-
----
-
-## Innovation & Creativity
-
-- **Single source of truth** for disaster alerts to prevent conflicting information  
-- **Location-aware alerts** so users receive only relevant warnings  
-- **Authority-to-public real-time push model** instead of delayed reporting  
-- **Scalable architecture** that can integrate with sensors, weather APIs, or government systems in the future  
-- Designed with **simplicity and accessibility** for use during high-stress situations  
-
----
-
-## Technical Complexity & Stack
-
-**Frontend**
-- HTML, CSS, JavaScript  
-- (Optional) React / Flutter Web for UI  
-
-**Backend**
-- Python (Flask / FastAPI) or Node.js  
-- REST APIs for alert creation and distribution  
-
-**Database**
-- SQLite / PostgreSQL / MongoDB  
-
-**Real-Time Communication**
-- WebSockets / Firebase / Socket.IO  
-
-**APIs & Tools**
-- Maps API (for location-based alerts)
-- Git & GitHub for version control  
-
-**Deployment (Optional)**
-- Docker
-- Cloud platform (Render / Firebase / Railway)
-
----
-
-## Usability & Impact
-
-**Target Users**
-- Disaster management authorities
-- Emergency responders
-- General public
-
-**User Interaction**
-- Authorities create and update disaster alerts through an admin dashboard  
-- Public users receive instant alerts with clear instructions  
-- Users can view active alerts, affected areas, and safety guidelines  
-
-**Real-World Impact**
-- Faster emergency response  
-- Reduced casualties and confusion  
-- Improved disaster preparedness and awareness  
-- Reliable communication during critical situations  
-
----
-
-## Setup Instructions
+## ⚙️ Setup Instructions
 
 ### Prerequisites
-- Git
-- Python 3.x / Node.js (based on implementation)
-- Internet connection
+- Flutter SDK 3.10+
+- Dart SDK 3.0+
+- Android Studio / VS Code
+- Firebase account
+- (Optional) Twilio / Africa's Talking account for SMS
 
-### Steps to Run Locally
+### 1. Clone the Repository
 ```bash
-# Clone the repository
 git clone https://github.com/1-basil/crisisNet.git
+cd crisisNet
+```
 
-# Navigate to project directory
-cd disaster-alert-system
+### 2. Configure Environment
+Copy the example environment file and fill in your credentials:
+```bash
+cp .env.example .env
+```
 
-# Install dependencies
-pip install -r requirements.txt
-# OR
-npm install
+Edit `.env` with your API keys:
+```env
+# Firebase (Required)
+FIREBASE_API_KEY=your_key
+FIREBASE_PROJECT_ID=your_project_id
+FIREBASE_APP_ID=your_app_id
+# ... other Firebase config
 
-# Run the application
-python app.py
-# OR
-npm start
+# SMS Gateway (Optional)
+TWILIO_ACCOUNT_SID=your_sid
+TWILIO_AUTH_TOKEN=your_token
+
+# Disaster APIs (Optional)
+OPENWEATHER_API_KEY=your_key
+```
+
+### 3. Firebase Setup
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com)
+2. Enable Authentication (Email/Password)
+3. Create Firestore database
+4. Enable Realtime Database
+5. Enable Cloud Messaging
+6. Download config files to:
+   - Android: `android/app/google-services.json`
+   - iOS: `ios/Runner/GoogleService-Info.plist`
+
+### 4. Install Dependencies
+```bash
+flutter pub get
+```
+
+### 5. Run the App
+```bash
+flutter run
+```
+
+## 🔧 Configuration
+
+### Alert Sources
+| Source | Type | API Key Required |
+|--------|------|------------------|
+| USGS | Earthquakes | No |
+| GDACS | Global Disasters | No |
+| OpenWeatherMap | Weather Alerts | Yes |
+| Manual | Authority Alerts | No |
+| Mesh | P2P Relay | No |
+
+### Mesh Network Settings
+Configure in `.env`:
+```env
+MAX_MESH_HOPS=5                    # Maximum relay hops
+BLUETOOTH_SCAN_INTERVAL_SECONDS=30 # BLE scan frequency
+WIFI_DIRECT_DISCOVERY_TIMEOUT_SECONDS=60
+ALERT_DEDUPLICATION_WINDOW_MINUTES=30
+```
+
+## 🔒 Security
+
+- Firebase Authentication for user management
+- Role-based access control (Citizen, Responder, Authority, Admin)
+- Only authorities can create manual alerts
+- Content hashing prevents alert tampering
+
+## 📄 Data Models
+
+### DisasterAlert
+```dart
+- id: Unique identifier
+- title: Alert headline
+- description: Detailed information
+- severity: critical | high | medium | low | info
+- alertType: earthquake | flood | cyclone | tsunami | fire | etc.
+- source: usgs | gdacs | openWeather | manual | meshRelay
+- latitude, longitude: Epicenter coordinates
+- radiusKm: Affected area radius
+- timestamp: Alert time
+- expiresAt: Optional expiry
+- instructions: Safety guidance
+- contentHash: Deduplication hash
+- hopCount: Mesh relay count
+```
+
+## 🤝 Contributing
+
+1. Fork the repository
+2. Create feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit changes (`git commit -m 'Add amazing feature'`)
+4. Push to branch (`git push origin feature/amazing-feature`)
+5. Open Pull Request
+
+## 📜 License
+
+This project is licensed under the MIT License.
+
+## 👥 Team
+
+**Team CodeBlaze** - St Joseph Engineering College
+
+---
+
+**CrisisNet** - *Saving lives through real-time communication* 🚨

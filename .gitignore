@@ -1,9 +1,147 @@
-# Miscellaneous
-*.class
-*.log
-*.pyc
+# ===========================================
+# CRISISNET - Git Ignore Configuration
+# ===========================================
+
+# -----------------------------------------
+# Environment & Secrets (CRITICAL)
+# -----------------------------------------
+.env
+.env.*
+!.env.example
+*.env.local
+*.env.development
+*.env.production
+*.env.staging
+
+# Firebase configuration files (contain API keys)
+google-services.json
+GoogleService-Info.plist
+firebase_options.dart
+lib/firebase_options.dart
+
+# API Keys and secrets
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+secrets/
+secrets.json
+secrets.yaml
+api_keys.dart
+lib/config/secrets.dart
+
+# -----------------------------------------
+# IDE & Editor
+# -----------------------------------------
+# IntelliJ / Android Studio
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# VS Code (uncomment if you don't want to share settings)
+#.vscode/
+
+# Vim
 *.swp
+*.swo
+*~
+
+# -----------------------------------------
+# OS Generated Files
+# -----------------------------------------
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# -----------------------------------------
+# Flutter / Dart / Pub
+# -----------------------------------------
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+/build/
+**/build/
+
+# Generated files
+*.g.dart
+*.freezed.dart
+*.mocks.dart
+*.gr.dart
+.packages
+
+# Coverage
+/coverage/
+coverage/
+*.lcov
+
+# Documentation
+**/doc/api/
+doc/
+
+# iOS specific
+**/ios/Flutter/.last_build_id
+**/ios/Pods/
+**/ios/.symlinks/
+**/ios/Flutter/Flutter.framework
+**/ios/Flutter/Flutter.podspec
+**/ios/Runner/GeneratedPluginRegistrant.*
+
+# Android specific
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+**/android/.gradle/
+**/android/captures/
+**/android/gradlew
+**/android/gradlew.bat
+**/android/local.properties
+**/android/**/gradle-wrapper.jar
+.gradle/
+local.properties
+
+# -----------------------------------------
+# Build Artifacts
+# -----------------------------------------
+*.class
+*.jar
+*.war
+*.ear
+*.apk
+*.aab
+*.ipa
+*.app
+
+# Symbolication
+app.*.symbols
+
+# Obfuscation
+app.*.map.json
+
+# -----------------------------------------
+# Logs & Temporary Files
+# -----------------------------------------
+*.log
+*.tmp
+*.temp
+*.cache
+logs/
+tmp/
+temp/
+
+# -----------------------------------------
+# Miscellaneous
+# -----------------------------------------
+*.pyc
 .atom/
 .build/
 .buildlog/
@@ -12,34 +150,19 @@
 .swiftpm/
 migrate_working_dir/
 
-# IntelliJ related
-*.iml
-*.ipr
-*.iws
-.idea/
+# Test artifacts
+test-results/
+*.test.dart.js
 
-# The .vscode folder contains launch configuration and tasks you configure in
-# VS Code which you may wish to be included in version control, so this line
-# is commented out by default.
-#.vscode/
+# Node (if using any JS tooling)
+node_modules/
+npm-debug.log
+yarn-error.log
 
-# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
-.dart_tool/
-.flutter-plugins-dependencies
-.pub-cache/
-.pub/
-/build/
-/coverage/
-
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
-/android/app/debug
-/android/app/profile
-/android/app/release
+# -----------------------------------------
+# Backup Files
+# -----------------------------------------
+*.bak
+*.backup
+*.old
+*~
