@@ -84,8 +84,41 @@ class SettingsScreen extends StatelessWidget {
                     icon: Icons.people,
                     title: 'Connected Peers',
                     subtitle: '${provider.meshPeerCount} devices nearby',
-                    iconColor: AppTheme.accentBlue,
+                    iconColor: provider.meshPeerCount > 0
+                        ? AppTheme.accentGreen
+                        : AppTheme.textMuted,
                   ),
+                  if (provider.meshNetworkEnabled)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentBlue.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppTheme.accentBlue.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            color: AppTheme.accentBlue,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Both devices need the CrisisNet app with Mesh Network enabled. Regular Bluetooth pairing is not used.',
+                              style: TextStyle(
+                                color: AppTheme.accentBlue,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 24),
 
                   // Location section
@@ -100,6 +133,62 @@ class SettingsScreen extends StatelessWidget {
                   _RadiusSlider(
                     value: provider.alertRadius,
                     onChanged: provider.setAlertRadius,
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Developer section
+                  _SectionHeader(title: 'Developer / Testing'),
+                  _SettingsTile(
+                    icon: Icons.bug_report,
+                    title: 'Trigger Test Alert',
+                    subtitle: 'Send a test alert to this device',
+                    iconColor: AppTheme.accentOrange,
+                    onTap: () async {
+                      try {
+                        await provider.triggerTestAlert();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: const Text('Test alert created!'),
+                              backgroundColor: AppTheme.accentGreen,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed: $e'),
+                              backgroundColor: AppTheme.primaryRed,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    trailing: const Icon(
+                      Icons.play_arrow,
+                      color: AppTheme.accentOrange,
+                    ),
+                  ),
+                  _SettingsTile(
+                    icon: Icons.delete_sweep,
+                    title: 'Clear All Alerts',
+                    subtitle: 'Remove all cached alerts',
+                    iconColor: AppTheme.primaryRed,
+                    onTap: () async {
+                      await provider.cleanup();
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: const Text('Alerts cleared'),
+                            backgroundColor: AppTheme.textMuted,
+                            behavior: SnackBarBehavior.floating,
+                          ),
+                        );
+                      }
+                    },
                   ),
                   const SizedBox(height: 24),
 
