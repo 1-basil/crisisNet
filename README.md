@@ -109,7 +109,7 @@ The system ensures **fast dissemination, reduced misinformation, and improved co
 ### Steps to Run Locally
 ```bash
 # Clone the repository
-git clone <https://github.com/1-basil/crisisNet.git>
+git clone https://github.com/1-basil/crisisNet.git
 
 # Navigate to project directory
 cd disaster-alert-system
