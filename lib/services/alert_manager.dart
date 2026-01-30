@@ -207,8 +207,8 @@ class AlertManager {
       return;
     }
 
-    // Check location relevance
-    if (_locationService.currentPosition != null) {
+    // Check location relevance (skip for mesh alerts - they come from nearby devices)
+    if (source != 'mesh' && _locationService.currentPosition != null) {
       if (!alert.isRelevantTo(
         _locationService.latitude!,
         _locationService.longitude!,
@@ -216,6 +216,11 @@ class AlertManager {
         debugPrint('Alert not relevant to user location: ${alert.id}');
         return;
       }
+    }
+
+    // Log mesh alert reception
+    if (source == 'mesh') {
+      debugPrint('📥 MESH ALERT RECEIVED: ${alert.title}');
     }
 
     // Mark as processed
@@ -237,7 +242,7 @@ class AlertManager {
       await _notificationService.showAlertNotification(alert);
     }
 
-    // Forward via mesh network
+    // Forward via mesh network (relay to other peers)
     if (_localStorage.meshNetworkEnabled && source != 'mesh') {
       await _meshNetwork.broadcastAlert(alert);
     }

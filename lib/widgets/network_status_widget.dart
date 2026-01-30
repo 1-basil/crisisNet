@@ -23,7 +23,7 @@ class NetworkStatusWidget extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         margin: const EdgeInsets.symmetric(horizontal: 16),
         decoration: BoxDecoration(
           color: AppTheme.darkCard,
@@ -40,29 +40,34 @@ class NetworkStatusWidget extends StatelessWidget {
         child: Row(
           children: [
             // Internet status
-            _StatusIndicator(
-              icon: isOnline ? Icons.wifi : Icons.wifi_off,
-              label: isOnline ? 'Online' : 'Offline',
-              isActive: isOnline,
-              activeColor: AppTheme.accentGreen,
-              inactiveColor: AppTheme.severityCritical,
+            Flexible(
+              child: _StatusIndicator(
+                icon: isOnline ? Icons.wifi : Icons.wifi_off,
+                label: isOnline ? 'Online' : 'Offline',
+                isActive: isOnline,
+                activeColor: AppTheme.accentGreen,
+                inactiveColor: AppTheme.severityCritical,
+              ),
             ),
 
-            const SizedBox(width: 24),
+            const SizedBox(width: 12),
 
             // Mesh status
-            _StatusIndicator(
-              icon: Icons.share,
-              label: meshStatus.displayName,
-              isActive: meshStatus.isActive,
-              activeColor: AppTheme.accentBlue,
-              inactiveColor: AppTheme.textMuted,
+            Flexible(
+              child: _StatusIndicator(
+                icon: Icons.share,
+                label: _getMeshLabel(meshStatus),
+                isActive: meshStatus.isActive,
+                activeColor: AppTheme.accentBlue,
+                inactiveColor: AppTheme.textMuted,
+              ),
             ),
 
-            const SizedBox(width: 24),
-
             // Peer count
-            if (meshStatus.isActive) _PeerCountBadge(count: peerCount),
+            if (meshStatus.isActive) ...[
+              const SizedBox(width: 8),
+              _PeerCountBadge(count: peerCount),
+            ],
 
             const Spacer(),
 
@@ -72,6 +77,19 @@ class NetworkStatusWidget extends StatelessWidget {
         ),
       ),
     ).animate().fadeIn().slideY(begin: -0.2, end: 0);
+  }
+
+  String _getMeshLabel(MeshNetworkStatus status) {
+    switch (status) {
+      case MeshNetworkStatus.advertising:
+        return 'Mesh';
+      case MeshNetworkStatus.connected:
+        return 'Connected';
+      case MeshNetworkStatus.discovering:
+        return 'Scanning';
+      default:
+        return 'Off';
+    }
   }
 }
 
@@ -100,13 +118,13 @@ class _StatusIndicator extends StatelessWidget {
       children: [
         // Animated status dot
         Container(
-              width: 8,
-              height: 8,
+              width: 6,
+              height: 6,
               decoration: BoxDecoration(
                 color: color,
                 shape: BoxShape.circle,
                 boxShadow: isActive
-                    ? [BoxShadow(color: color.withOpacity(0.5), blurRadius: 6)]
+                    ? [BoxShadow(color: color.withOpacity(0.5), blurRadius: 4)]
                     : null,
               ),
             )
@@ -119,18 +137,21 @@ class _StatusIndicator extends StatelessWidget {
             .then()
             .fadeIn(duration: 1000.ms),
 
-        const SizedBox(width: 8),
-
-        Icon(icon, size: 16, color: color),
-
         const SizedBox(width: 4),
 
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: color,
-            fontWeight: FontWeight.w500,
+        Icon(icon, size: 14, color: color),
+
+        const SizedBox(width: 2),
+
+        Flexible(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              color: color,
+              fontWeight: FontWeight.w500,
+            ),
+            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
@@ -147,7 +168,7 @@ class _PeerCountBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
@@ -155,20 +176,20 @@ class _PeerCountBadge extends StatelessWidget {
                 AppTheme.accentBlue.withOpacity(0.1),
               ],
             ),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(10),
             border: Border.all(color: AppTheme.accentBlue.withOpacity(0.3)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.people, size: 14, color: AppTheme.accentBlue),
-              const SizedBox(width: 4),
+              Icon(Icons.people, size: 12, color: AppTheme.accentBlue),
+              const SizedBox(width: 3),
               Text(
-                '$count peers',
+                '$count',
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: 10,
                   color: AppTheme.accentBlue,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
             ],

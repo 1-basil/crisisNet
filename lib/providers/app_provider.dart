@@ -244,6 +244,26 @@ class AppProvider extends ChangeNotifier {
     await _alertManager.triggerTestAlert();
   }
 
+  /// Broadcast test alert via mesh network
+  Future<int> broadcastTestAlert() async {
+    final testAlert = DisasterAlert(
+      id: 'mesh-test-${DateTime.now().millisecondsSinceEpoch}',
+      title: 'Mesh Broadcast Test',
+      description:
+          'This is a test alert sent via mesh network from another device!',
+      severity: 'warning',
+      alertType: 'test',
+      source: 'mesh_network',
+      latitude: _locationService.latitude ?? 0,
+      longitude: _locationService.longitude ?? 0,
+      timestamp: DateTime.now(),
+    );
+
+    final count = await _meshNetwork.broadcastAlert(testAlert);
+    debugPrint('Broadcast test alert to $count peers');
+    return count;
+  }
+
   /// Mark alert as read
   Future<void> markAsRead(String alertId) async {
     await _alertManager.markAsRead(alertId);

@@ -103,13 +103,16 @@ class MeshNetworkService {
     try {
       debugPrint('Mesh network: Requesting permissions...');
 
-      // Request location permission (required for Nearby Connections)
+      // Request location permissions (both required for Nearby Connections)
+      final locationCoarse = await Permission.locationAlways.request();
+      debugPrint('Coarse location: $locationCoarse');
+
       final locationStatus = await Permission.locationWhenInUse.request();
       if (!locationStatus.isGranted) {
         debugPrint('Location permission denied: $locationStatus');
         return false;
       }
-      debugPrint('Location permission granted');
+      debugPrint('Fine location permission granted');
 
       // Request Bluetooth permissions (Android 12+)
       final bluetoothScan = await Permission.bluetoothScan.request();
@@ -303,9 +306,22 @@ class MeshNetworkService {
     // Auto-accept connections from CrisisNet users
     Nearby().acceptConnection(
       endpointId,
-      onPayLoadRecieved: (endpointId, payload) =>
-          _onPayloadReceived(endpointId, payload),
-      onPayloadTransferUpdate: (endpointId, update) {},
+      onPayLoadRecieved: (endpointId, payload) {
+        debugPrint('📥 onPayLoadRecieved callback triggered from $endpointId');
+        _onPayloadReceived(endpointId, payload);
+      },
+      onPayloadTransferUpdate: (endpointId, update) {
+        debugPrint(
+          '📤 Transfer update from $endpointId: ${update.status} (${update.bytesTransferred}/${update.totalBytes} bytes)',
+        );
+        if (update.status == PayloadStatus.SUCCESS) {
+          debugPrint(
+            '✅ Payload transfer completed successfully from $endpointId',
+          );
+        } else if (update.status == PayloadStatus.FAILURE) {
+          debugPrint('❌ Payload transfer FAILED from $endpointId');
+        }
+      },
     );
   }
 
@@ -329,6 +345,7 @@ class MeshNetworkService {
   void _onDisconnected(String endpointId) {
     debugPrint('Disconnected: $endpointId');
     _connectedPeers.remove(endpointId);
+    _pendingConnections.remove(endpointId);
     _peerCountController.add(_connectedPeers.length);
 
     if (_connectedPeers.isEmpty) {
@@ -343,32 +360,62 @@ class MeshNetworkService {
   ) {
     debugPrint('Endpoint found: $endpointId ($endpointName)');
 
+    // Skip if already connected or pending connection
+    if (_connectedPeers.containsKey(endpointId)) {
+      debugPrint('Already connected to $endpointId, skipping');
+      return;
+    }
+    if (_pendingConnections.containsKey(endpointId)) {
+      debugPrint('Already connecting to $endpointId, skipping');
+      return;
+    }
+
     // Request connection
-    Nearby().requestConnection(
-      _deviceId ?? 'CrisisNet',
-      endpointId,
-      onConnectionInitiated: _onConnectionInitiated,
-      onConnectionResult: _onConnectionResult,
-      onDisconnected: _onDisconnected,
-    );
+    try {
+      Nearby().requestConnection(
+        _deviceId ?? 'CrisisNet',
+        endpointId,
+        onConnectionInitiated: _onConnectionInitiated,
+        onConnectionResult: _onConnectionResult,
+        onDisconnected: _onDisconnected,
+      );
+    } catch (e) {
+      // Handle already connected error gracefully
+      debugPrint('Connection request failed (may already be connected): $e');
+    }
   }
 
   void _onEndpointLost(String? endpointId) {
     debugPrint('Endpoint lost: $endpointId');
     if (endpointId != null) {
       _connectedPeers.remove(endpointId);
+      _pendingConnections.remove(endpointId);
       _peerCountController.add(_connectedPeers.length);
     }
   }
 
   void _onPayloadReceived(String endpointId, Payload payload) {
-    if (payload.type != PayloadType.BYTES) return;
+    debugPrint('📨 Payload received from $endpointId, type: ${payload.type}');
+
+    if (payload.type != PayloadType.BYTES) {
+      debugPrint('Ignoring non-bytes payload');
+      return;
+    }
 
     try {
       final bytes = payload.bytes;
-      if (bytes == null) return;
+      if (bytes == null) {
+        debugPrint('Payload bytes are null');
+        return;
+      }
+
+      debugPrint('📨 Received ${bytes.length} bytes from $endpointId');
 
       final message = utf8.decode(bytes);
+      debugPrint(
+        '📨 Decoded message: ${message.substring(0, message.length > 100 ? 100 : message.length)}...',
+      );
+
       final data = json.decode(message) as Map<String, dynamic>;
 
       // Check for duplicate
@@ -385,14 +432,16 @@ class MeshNetworkService {
 
       // Parse alert
       final alert = DisasterAlert.fromMeshMessage(data);
+      debugPrint('📨 Parsed alert: ${alert.title}');
 
       // Emit to listeners
       _receivedAlertController.add(alert);
+      debugPrint('📨 Alert emitted to listeners');
 
       // Relay to other peers (mesh propagation)
       relayAlert(alert);
     } catch (e) {
-      debugPrint('Failed to parse mesh message: $e');
+      debugPrint('❌ Failed to parse mesh message: $e');
     }
   }
 

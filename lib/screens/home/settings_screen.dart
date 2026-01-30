@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_theme.dart';
 import '../../providers/app_provider.dart';
+import '../../services/mesh_network_service.dart';
 
 /// Settings screen
 class SettingsScreen extends StatelessWidget {
@@ -173,6 +174,47 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                   _SettingsTile(
+                    icon: Icons.send,
+                    title: 'Broadcast Test via Mesh',
+                    subtitle:
+                        'Send test alert to connected peers (${provider.meshPeerCount} peers)',
+                    iconColor: AppTheme.accentBlue,
+                    onTap: provider.meshPeerCount > 0
+                        ? () async {
+                            try {
+                              await provider.broadcastTestAlert();
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      'Broadcast sent to ${provider.meshPeerCount} peers!',
+                                    ),
+                                    backgroundColor: AppTheme.accentBlue,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Failed: $e'),
+                                    backgroundColor: AppTheme.primaryRed,
+                                    behavior: SnackBarBehavior.floating,
+                                  ),
+                                );
+                              }
+                            }
+                          }
+                        : null,
+                    trailing: Icon(
+                      Icons.broadcast_on_personal,
+                      color: provider.meshPeerCount > 0
+                          ? AppTheme.accentBlue
+                          : AppTheme.textMuted,
+                    ),
+                  ),
+                  _SettingsTile(
                     icon: Icons.delete_sweep,
                     title: 'Clear All Alerts',
                     subtitle: 'Remove all cached alerts',
@@ -190,6 +232,70 @@ class SettingsScreen extends StatelessWidget {
                       }
                     },
                   ),
+
+                  // Mesh Debug Info
+                  if (provider.meshNetworkEnabled) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppTheme.darkCard,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppTheme.darkBorder),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.developer_mode,
+                                color: AppTheme.accentGreen,
+                                size: 16,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Mesh Debug Info',
+                                style: TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          _DebugInfoRow(
+                            label: 'Status',
+                            value: provider.meshStatus.displayName,
+                            valueColor: provider.meshStatus.isActive
+                                ? AppTheme.accentGreen
+                                : AppTheme.textMuted,
+                          ),
+                          _DebugInfoRow(
+                            label: 'Connected Peers',
+                            value: '${provider.meshPeerCount}',
+                            valueColor: provider.meshPeerCount > 0
+                                ? AppTheme.accentGreen
+                                : AppTheme.textMuted,
+                          ),
+                          _DebugInfoRow(
+                            label: 'Is Active',
+                            value: provider.meshStatus.isActive ? 'Yes' : 'No',
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Check console for detailed logs',
+                            style: TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 11,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 24),
 
                   // About section
@@ -367,6 +473,42 @@ class _RadiusSlider extends StatelessWidget {
             divisions: 49,
             activeColor: AppTheme.primaryRed,
             onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DebugInfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _DebugInfoRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+          ),
+          Text(
+            value,
+            style: TextStyle(
+              color: valueColor ?? AppTheme.textPrimary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ],
       ),
