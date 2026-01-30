@@ -44,6 +44,8 @@ class AppProvider extends ChangeNotifier {
   String? get currentAddress => _currentAddress;
   bool get isAuthenticated => _firebaseService.isAuthenticated;
   bool get isAuthority => _currentUser?.isAuthority ?? false;
+  double? get userLatitude => _locationService.latitude;
+  double? get userLongitude => _locationService.longitude;
 
   int get unreadCount => _alerts.where((a) => !a.isRead).length;
   int get criticalCount =>

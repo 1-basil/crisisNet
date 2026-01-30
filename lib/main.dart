@@ -12,26 +12,10 @@ import 'screens/home/home_screen.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Set system UI overlay style
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AppTheme.darkBackground,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-
-  // Lock orientation to portrait
-  await SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp,
-    DeviceOrientation.portraitDown,
-  ]);
-
-  // Load environment config
+  // Load environment config FIRST
   await EnvConfig.init();
 
-  // Initialize Firebase
+  // Initialize Firebase ONCE
   await Firebase.initializeApp(
     options: FirebaseOptions(
       apiKey: EnvConfig.firebaseApiKey,
@@ -43,6 +27,21 @@ void main() async {
       databaseURL: EnvConfig.firebaseDatabaseUrl,
     ),
   );
+
+  // System UI
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AppTheme.darkBackground,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
 
   runApp(const CrisisNetApp());
 }

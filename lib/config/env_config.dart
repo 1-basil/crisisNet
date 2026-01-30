@@ -35,8 +35,9 @@ class EnvConfig {
   static String get gdacsApiEndpoint =>
       dotenv.env['GDACS_API_ENDPOINT'] ?? 'https://www.gdacs.org/xml/rss.xml';
 
-  // Google Maps
-  static String get googleMapsApiKey => dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
+  // Mapbox
+  static String get mapboxAccessToken =>
+      dotenv.env['MAPBOX_ACCESS_TOKEN'] ?? '';
 
   // FCM
   static String get fcmServerKey => dotenv.env['FCM_SERVER_KEY'] ?? '';

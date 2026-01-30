@@ -166,3 +166,5 @@ yarn-error.log
 *.backup
 *.old
 *~
+android/app/google-services.json
+.env

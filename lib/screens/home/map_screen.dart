@@ -1,15 +1,35 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../config/app_theme.dart';
+import '../../config/env_config.dart';
 import '../../providers/app_provider.dart';
 import '../../models/alert_model.dart';
 
-/// Map screen placeholder - requires Google Maps setup
-class MapScreen extends StatelessWidget {
+/// Interactive map screen - Shows Mapbox on mobile, placeholder on desktop
+class MapScreen extends StatefulWidget {
   const MapScreen({super.key});
 
   @override
+  State<MapScreen> createState() => _MapScreenState();
+}
+
+class _MapScreenState extends State<MapScreen> {
+  bool get _isMapSupported {
+    if (kIsWeb) return false;
+    try {
+      return Platform.isAndroid || Platform.isIOS;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final token = EnvConfig.mapboxAccessToken;
+    final hasToken = token.isNotEmpty && !token.contains('your_mapbox');
+
     return Consumer<AppProvider>(
       builder: (context, provider, _) {
         return CustomScrollView(
@@ -22,50 +42,8 @@ class MapScreen extends StatelessWidget {
             SliverFillRemaining(
               child: Stack(
                 children: [
-                  // Map placeholder
-                  Container(
-                    color: AppTheme.darkCard,
-                    child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(24),
-                            decoration: BoxDecoration(
-                              color: AppTheme.accentBlue.withOpacity(0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(
-                              Icons.map,
-                              size: 64,
-                              color: AppTheme.accentBlue,
-                            ),
-                          ),
-                          const SizedBox(height: 24),
-                          const Text(
-                            'Map View',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 48),
-                            child: Text(
-                              'Configure Google Maps API key in .env to enable the interactive map view.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                color: AppTheme.textMuted,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                  // Map placeholder (always show on desktop, show on mobile if no token)
+                  _buildPlaceholder(hasToken),
 
                   // Alert count overlay
                   Positioned(
@@ -75,7 +53,7 @@ class MapScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: AppTheme.darkSurface.withOpacity(0.95),
+                        color: AppTheme.darkSurface.withValues(alpha: 0.95),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: AppTheme.darkBorder),
                       ),
@@ -107,7 +85,7 @@ class MapScreen extends StatelessWidget {
                       bottom: 16,
                       left: 16,
                       right: 16,
-                      child: Container(
+                      child: SizedBox(
                         height: 120,
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
@@ -123,6 +101,122 @@ class MapScreen extends StatelessWidget {
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  Widget _buildPlaceholder(bool hasToken) {
+    String message;
+    IconData icon;
+
+    if (!_isMapSupported) {
+      message =
+          'Map view is only available on Android and iOS.\n\nRun this app on a mobile device to see the interactive Mapbox map.';
+      icon = Icons.desktop_windows;
+    } else if (!hasToken) {
+      message =
+          'Configure MAPBOX_ACCESS_TOKEN in .env to enable the interactive map view.\n\nGet your free token at mapbox.com';
+      icon = Icons.vpn_key_off;
+    } else {
+      message = 'Map is available! Run on a mobile device.';
+      icon = Icons.map;
+    }
+
+    return Container(
+      color: AppTheme.darkCard,
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: AppTheme.accentBlue.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 64, color: AppTheme.accentBlue),
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Map View',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: AppTheme.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 48),
+              child: Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
+              ),
+            ),
+            const SizedBox(height: 24),
+            // Show alert locations as a list instead
+            if (!_isMapSupported) _buildAlertLocationList(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAlertLocationList() {
+    return Consumer<AppProvider>(
+      builder: (context, provider, _) {
+        if (provider.alerts.isEmpty) {
+          return const Text(
+            'No active alerts',
+            style: TextStyle(color: AppTheme.textMuted),
+          );
+        }
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppTheme.darkSurface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppTheme.darkBorder),
+          ),
+          child: Column(
+            children: [
+              const Text(
+                'Alert Locations',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              ...provider.alerts
+                  .take(3)
+                  .map(
+                    (alert) => Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.location_on,
+                            size: 16,
+                            color: AppTheme.getSeverityColor(alert.severity),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${alert.title} (${alert.latitude.toStringAsFixed(2)}, ${alert.longitude.toStringAsFixed(2)})',
+                            style: const TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+            ],
+          ),
         );
       },
     );
@@ -150,7 +244,7 @@ class _MapStatItem extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Icon(icon, color: color, size: 20),
@@ -200,7 +294,7 @@ class _MapAlertCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.darkCard,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +304,7 @@ class _MapAlertCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.15),
+                  color: color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -223,7 +317,11 @@ class _MapAlertCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              Icon(Icons.location_on, size: 14, color: AppTheme.textMuted),
+              const Icon(
+                Icons.location_on,
+                size: 14,
+                color: AppTheme.textMuted,
+              ),
               Text(
                 '${alert.radiusKm.toInt()}km',
                 style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),

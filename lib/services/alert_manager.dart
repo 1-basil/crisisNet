@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/alert_model.dart';
-import '../models/user_model.dart';
 import 'firebase_service.dart';
 import 'disaster_source_service.dart';
 import 'mesh_network_service.dart';
