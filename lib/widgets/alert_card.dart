@@ -21,7 +21,6 @@ class AlertCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final severityColor = AppTheme.getSeverityColor(alert.severity);
-    final gradient = AppTheme.getSeverityGradient(alert.severity);
 
     return Dismissible(
       key: Key(alert.id),
@@ -35,22 +34,18 @@ class AlertCard extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppTheme.darkCard, AppTheme.darkCard.withOpacity(0.95)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: AppTheme.darkCard.withOpacity(0.8),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: alert.isRead
                   ? AppTheme.darkBorder
-                  : severityColor.withOpacity(0.5),
-              width: alert.isRead ? 1 : 2,
+                  : severityColor.withOpacity(0.3),
+              width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: severityColor.withOpacity(alert.isRead ? 0.05 : 0.2),
-                blurRadius: 20,
+                color: Colors.black.withOpacity(0.2),
+                blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
             ],
@@ -60,12 +55,6 @@ class AlertCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Severity indicator bar
-                Container(
-                  height: 4,
-                  decoration: BoxDecoration(gradient: gradient),
-                ),
-
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -89,15 +78,15 @@ class AlertCard extends StatelessWidget {
                           // Unread indicator
                           if (!alert.isRead)
                             Container(
-                              width: 10,
-                              height: 10,
+                              width: 8,
+                              height: 8,
                               decoration: BoxDecoration(
                                 color: severityColor,
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: severityColor.withOpacity(0.5),
-                                    blurRadius: 8,
+                                    color: severityColor.withOpacity(0.4),
+                                    blurRadius: 6,
                                   ),
                                 ],
                               ),
@@ -105,7 +94,7 @@ class AlertCard extends StatelessWidget {
                         ],
                       ),
 
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
 
                       // Title
                       Text(
@@ -114,7 +103,8 @@ class AlertCard extends StatelessWidget {
                           fontSize: 18,
                           fontWeight: FontWeight.w600,
                           color: AppTheme.textPrimary,
-                          height: 1.3,
+                          letterSpacing: -0.2,
+                          height: 1.2,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
@@ -126,71 +116,39 @@ class AlertCard extends StatelessWidget {
                       Text(
                         alert.description,
                         style: const TextStyle(
-                          fontSize: 14,
+                          fontSize: 13,
                           color: AppTheme.textSecondary,
-                          height: 1.4,
+                          height: 1.5,
                         ),
-                        maxLines: 3,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
 
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
 
-                      // Footer
-                      Row(
+                      // Footer metadata chips
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          // Source icon
-                          Icon(
-                            _getSourceIcon(alert.source),
-                            size: 14,
-                            color: AppTheme.textMuted,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatSource(alert.source),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textMuted,
-                            ),
+                          // Source chip with lower opacity box
+                          _MetadataChip(
+                            icon: _getSourceIcon(alert.source),
+                            label: _formatSource(alert.source),
                           ),
 
-                          const SizedBox(width: 16),
-
-                          // Time
-                          Icon(
-                            Icons.access_time,
-                            size: 14,
-                            color: AppTheme.textMuted,
+                          // Time chip
+                          _MetadataChip(
+                            icon: Icons.access_time_rounded,
+                            label: _formatTime(alert.timestamp),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatTime(alert.timestamp),
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.textMuted,
-                            ),
-                          ),
-
-                          const Spacer(),
 
                           // Distance indicator (if applicable)
                           if (alert.radiusKm > 0)
-                            Row(
-                              children: [
-                                Icon(
-                                  Icons.location_on_outlined,
-                                  size: 14,
-                                  color: AppTheme.textMuted,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${alert.radiusKm.toInt()} km',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: AppTheme.textMuted,
-                                  ),
-                                ),
-                              ],
+                            _MetadataChip(
+                              icon: Icons.location_on_outlined,
+                              label: _formatDistance(alert.radiusKm),
                             ),
                         ],
                       ),
@@ -198,21 +156,21 @@ class AlertCard extends StatelessWidget {
                       // Mesh relay indicator
                       if (alert.hopCount > 0)
                         Padding(
-                          padding: const EdgeInsets.only(top: 8),
+                          padding: const EdgeInsets.only(top: 10),
                           child: Row(
                             children: [
                               Icon(
-                                Icons.share,
+                                Icons.hub_outlined,
                                 size: 12,
-                                color: AppTheme.accentBlue.withOpacity(0.7),
+                                color: AppTheme.accentBlue.withOpacity(0.6),
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                'Relayed via mesh (${alert.hopCount} hops)',
+                                'Relayed via mesh device',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.accentBlue.withOpacity(0.7),
-                                  fontStyle: FontStyle.italic,
+                                  color: AppTheme.accentBlue.withOpacity(0.6),
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
@@ -293,6 +251,40 @@ class AlertCard extends StatelessWidget {
       return '${diff.inDays}d ago';
     }
   }
+
+  String _formatDistance(double km) {
+    if (km < 1) {
+      return '${(km * 1000).toInt()}m';
+    }
+    return '${km.toStringAsFixed(1)}km';
+  }
+}
+
+/// Minimalist metadata chip
+class _MetadataChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MetadataChip({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: AppTheme.textMuted),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Severity badge widget
@@ -305,22 +297,18 @@ class _SeverityBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_getSeverityIcon(), size: 14, color: color),
+          Icon(_getSeverityIcon(), size: 10, color: color),
           const SizedBox(width: 4),
           Text(
             severity.toUpperCase(),
             style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
               color: color,
               letterSpacing: 0.5,
             ),
@@ -355,19 +343,20 @@ class _TypeChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppTheme.glassWhite,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(_getTypeIcon(), size: 12, color: AppTheme.textSecondary),
+          Icon(_getTypeIcon(), size: 10, color: AppTheme.textSecondary),
           const SizedBox(width: 4),
           Text(
             _formatType(),
-            style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+            style: const TextStyle(
+              fontSize: 10,
+              color: AppTheme.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
@@ -402,6 +391,7 @@ class _TypeChip extends StatelessWidget {
   }
 
   String _formatType() {
+    if (type.isEmpty) return 'Alert';
     return type[0].toUpperCase() + type.substring(1);
   }
 }

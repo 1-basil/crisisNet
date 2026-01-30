@@ -68,22 +68,20 @@ Widget buildMapWidget({
       MarkerLayer(markers: markers),
       // Circle layer for alert radius
       CircleLayer(
-        circles: alerts
-            .map(
-              (alert) => CircleMarker(
-                point: LatLng(alert.latitude, alert.longitude),
-                radius:
-                    alert.radiusKm * 100, // Convert km to meters for display
-                color: AppTheme.getSeverityColor(
-                  alert.severity,
-                ).withValues(alpha: 0.15),
-                borderColor: AppTheme.getSeverityColor(
-                  alert.severity,
-                ).withValues(alpha: 0.5),
-                borderStrokeWidth: 2,
-              ),
-            )
-            .toList(),
+        circles: alerts.map((alert) {
+          // Clamp visual radius between 100m and 5km for better UI
+          final visualRadiusKm = alert.radiusKm.clamp(0.1, 5.0);
+          final severityColor = AppTheme.getSeverityColor(alert.severity);
+
+          return CircleMarker(
+            point: LatLng(alert.latitude, alert.longitude),
+            radius: visualRadiusKm * 1000, // Convert km to meters
+            useRadiusInMeter: true,
+            color: severityColor.withValues(alpha: 0.1),
+            borderColor: severityColor.withValues(alpha: 0.3),
+            borderStrokeWidth: 1.5,
+          );
+        }).toList(),
       ),
       // Attribution
       const RichAttributionWidget(

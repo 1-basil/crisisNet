@@ -24,6 +24,11 @@ class DisasterSourceService {
   // Cache to prevent duplicate fetching
   final Map<String, DateTime> _lastFetch = {};
   final Duration _fetchCooldown = const Duration(minutes: 5);
+  Map<String, bool> _enabledSources = {
+    'usgs': true,
+    'gdacs': true,
+    'openweather': true,
+  };
 
   // Stream controller for new alerts
   final StreamController<DisasterAlert> _alertController =
@@ -52,22 +57,28 @@ class DisasterSourceService {
     final List<DisasterAlert> allAlerts = [];
 
     try {
-      final earthquakes = await fetchUSGSEarthquakes();
-      allAlerts.addAll(earthquakes);
+      if (_enabledSources['usgs'] == true) {
+        final earthquakes = await fetchUSGSEarthquakes();
+        allAlerts.addAll(earthquakes);
+      }
     } catch (e) {
       print('Error fetching USGS data: $e');
     }
 
     try {
-      final gdacs = await fetchGDACSAlerts();
-      allAlerts.addAll(gdacs);
+      if (_enabledSources['gdacs'] == true) {
+        final gdacs = await fetchGDACSAlerts();
+        allAlerts.addAll(gdacs);
+      }
     } catch (e) {
       print('Error fetching GDACS data: $e');
     }
 
     try {
-      final weather = await fetchWeatherAlerts();
-      allAlerts.addAll(weather);
+      if (_enabledSources['openweather'] == true) {
+        final weather = await fetchWeatherAlerts();
+        allAlerts.addAll(weather);
+      }
     } catch (e) {
       print('Error fetching weather data: $e');
     }
@@ -285,6 +296,13 @@ class DisasterSourceService {
 
     _alertController.add(alert);
     return alert;
+  }
+
+  /// Update enabled sources
+  void updateEnabledSources(Map<String, bool> settings) {
+    _enabledSources = Map.from(settings);
+    // Trigger immediate refresh when sources change
+    fetchAllSources();
   }
 
   // Helper methods

@@ -379,6 +379,11 @@ class AlertManager {
     _sortAndEmitAlerts();
   }
 
+  /// Update enabled sources
+  void updateSourceSettings(Map<String, bool> settings) {
+    _disasterSource.updateEnabledSources(settings);
+  }
+
   /// Update status
   void _updateStatus(AlertManagerStatus status) {
     _statusController.add(status);

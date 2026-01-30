@@ -433,6 +433,13 @@ class _RadiusSlider extends StatelessWidget {
 
   const _RadiusSlider({required this.value, required this.onChanged});
 
+  String _formatValue(double val) {
+    if (val < 1) {
+      return '${(val * 1000).toInt()} m';
+    }
+    return '${val.toStringAsFixed(1)} km';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -457,7 +464,7 @@ class _RadiusSlider extends StatelessWidget {
                 ),
               ),
               Text(
-                '${value.toInt()} km',
+                _formatValue(value),
                 style: const TextStyle(
                   color: AppTheme.primaryRed,
                   fontWeight: FontWeight.bold,
@@ -467,9 +474,9 @@ class _RadiusSlider extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Slider(
-            value: value,
-            min: 10,
-            max: 500,
+            value: value.clamp(0.1, 5.0),
+            min: 0.1,
+            max: 5.0,
             divisions: 49,
             activeColor: AppTheme.primaryRed,
             onChanged: onChanged,

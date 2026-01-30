@@ -334,10 +334,7 @@ class _NetworkDetailRow extends StatelessWidget {
       children: [
         Container(
           padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
           child: Icon(icon, color: color, size: 20),
         ),
         const SizedBox(width: 16),
@@ -525,11 +522,7 @@ class _StatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withOpacity(0.2)),
-      ),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
       child: Column(
         children: [
           Icon(icon, color: color, size: 24),
@@ -690,57 +683,70 @@ class _SourcesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(
-      slivers: [
-        const SliverAppBar(
-          floating: true,
-          backgroundColor: AppTheme.darkBackground,
-          title: Text('Alert Sources'),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.all(16),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate([
-              _SourceCard(
-                icon: Icons.public,
-                title: 'USGS Earthquake Data',
-                description:
-                    'Real-time earthquake monitoring from US Geological Survey',
-                isEnabled: true,
-                color: AppTheme.accentBlue,
+    return Consumer<AppProvider>(
+      builder: (context, provider, _) {
+        final settings = provider.sourceSettings;
+
+        return CustomScrollView(
+          slivers: [
+            const SliverAppBar(
+              floating: true,
+              backgroundColor: AppTheme.darkBackground,
+              title: Text('Alert Sources'),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
+                  _SourceCard(
+                    icon: Icons.public,
+                    title: 'USGS Earthquake Data',
+                    description:
+                        'Real-time earthquake monitoring from US Geological Survey',
+                    isEnabled: settings['usgs'] ?? true,
+                    color: AppTheme.accentBlue,
+                    onChanged: (val) => provider.toggleSource('usgs', val),
+                  ),
+                  _SourceCard(
+                    icon: Icons.language,
+                    title: 'GDACS',
+                    description:
+                        'Global Disaster Alert and Coordination System',
+                    isEnabled: settings['gdacs'] ?? true,
+                    color: AppTheme.accentOrange,
+                    onChanged: (val) => provider.toggleSource('gdacs', val),
+                  ),
+                  _SourceCard(
+                    icon: Icons.cloud,
+                    title: 'OpenWeatherMap',
+                    description: 'Weather-based alerts and warnings',
+                    isEnabled: settings['openweather'] ?? true,
+                    color: AppTheme.accentGreen,
+                    onChanged: (val) =>
+                        provider.toggleSource('openweather', val),
+                  ),
+                  _SourceCard(
+                    icon: Icons.person,
+                    title: 'Manual Triggers',
+                    description: 'Authority-issued alerts and notifications',
+                    isEnabled: settings['manual'] ?? true,
+                    color: AppTheme.primaryRed,
+                    onChanged: (val) => provider.toggleSource('manual', val),
+                  ),
+                  _SourceCard(
+                    icon: Icons.share,
+                    title: 'Mesh Network',
+                    description: 'Peer-to-peer alerts from nearby devices',
+                    isEnabled: settings['mesh'] ?? true,
+                    color: AppTheme.severityInfo,
+                    onChanged: (val) => provider.toggleSource('mesh', val),
+                  ),
+                ]),
               ),
-              _SourceCard(
-                icon: Icons.language,
-                title: 'GDACS',
-                description: 'Global Disaster Alert and Coordination System',
-                isEnabled: true,
-                color: AppTheme.accentOrange,
-              ),
-              _SourceCard(
-                icon: Icons.cloud,
-                title: 'OpenWeatherMap',
-                description: 'Weather-based alerts and warnings',
-                isEnabled: true,
-                color: AppTheme.accentGreen,
-              ),
-              _SourceCard(
-                icon: Icons.person,
-                title: 'Manual Triggers',
-                description: 'Authority-issued alerts and notifications',
-                isEnabled: true,
-                color: AppTheme.primaryRed,
-              ),
-              _SourceCard(
-                icon: Icons.share,
-                title: 'Mesh Network',
-                description: 'Peer-to-peer alerts from nearby devices',
-                isEnabled: true,
-                color: AppTheme.severityInfo,
-              ),
-            ]),
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -751,6 +757,7 @@ class _SourceCard extends StatelessWidget {
   final String description;
   final bool isEnabled;
   final Color color;
+  final ValueChanged<bool> onChanged;
 
   const _SourceCard({
     required this.icon,
@@ -758,6 +765,7 @@ class _SourceCard extends StatelessWidget {
     required this.description,
     required this.isEnabled,
     required this.color,
+    required this.onChanged,
   });
 
   @override
@@ -804,7 +812,7 @@ class _SourceCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: isEnabled, onChanged: (value) {}, activeColor: color),
+          Switch(value: isEnabled, onChanged: onChanged, activeColor: color),
         ],
       ),
     ).animate().fadeIn().slideX(begin: 0.1);

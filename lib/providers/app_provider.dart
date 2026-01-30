@@ -30,6 +30,13 @@ class AppProvider extends ChangeNotifier {
   String? _severityFilter;
   String? _typeFilter;
   bool _showUnreadOnly = false;
+  Map<String, bool> _sourceSettings = {
+    'usgs': true,
+    'gdacs': true,
+    'openweather': true,
+    'manual': true,
+    'mesh': true,
+  };
 
   // Getters
   bool get isInitialized => _isInitialized;
@@ -354,6 +361,16 @@ class AppProvider extends ChangeNotifier {
   bool get meshNetworkEnabled => _localStorage.meshNetworkEnabled;
   bool get smsAlertsEnabled => _localStorage.smsAlertsEnabled;
   double get alertRadius => _localStorage.alertRadius;
+  Map<String, bool> get sourceSettings => _sourceSettings;
+
+  /// Toggle a specific alert source
+  Future<void> toggleSource(String source, bool enabled) async {
+    _sourceSettings[source] = enabled;
+    // We could persist this to local storage here if needed
+    // For now we'll just update the disaster service
+    _alertManager.updateSourceSettings(_sourceSettings);
+    notifyListeners();
+  }
 
   // ============ Cleanup ============
 

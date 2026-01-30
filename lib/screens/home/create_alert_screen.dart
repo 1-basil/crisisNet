@@ -23,7 +23,7 @@ class _CreateAlertScreenState extends State<CreateAlertScreen> {
 
   String _severity = 'high';
   String _alertType = 'other';
-  double _radius = 50;
+  double _radius = 1.0;
   bool _isLoading = false;
   DateTime? _expiresAt;
 
@@ -193,7 +193,9 @@ class _CreateAlertScreenState extends State<CreateAlertScreen> {
                         style: TextStyle(color: AppTheme.textSecondary),
                       ),
                       Text(
-                        '${_radius.toInt()} km',
+                        _radius < 1
+                            ? '${(_radius * 1000).toInt()} m'
+                            : '${_radius.toStringAsFixed(1)} km',
                         style: const TextStyle(
                           color: AppTheme.primaryRed,
                           fontWeight: FontWeight.bold,
@@ -203,10 +205,10 @@ class _CreateAlertScreenState extends State<CreateAlertScreen> {
                     ],
                   ),
                   Slider(
-                    value: _radius,
-                    min: 5,
-                    max: 500,
-                    divisions: 99,
+                    value: _radius.clamp(0.1, 5.0),
+                    min: 0.1,
+                    max: 5.0,
+                    divisions: 49,
                     activeColor: AppTheme.primaryRed,
                     onChanged: (v) => setState(() => _radius = v),
                   ),
