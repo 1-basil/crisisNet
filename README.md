@@ -1,192 +1,121 @@
-# CrisisNet - Real-Time Disaster Alert & Communication System
-
-A Flutter-based disaster alert application that enables **real-time, location-targeted emergency communication** to the public and authorities with hybrid communication capabilities.
+# CrisisNet - Resilient Mesh Alert System 🚨
 
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Flutter](https://img.shields.io/badge/Flutter-3.10+-blue.svg)
-![Firebase](https://img.shields.io/badge/Firebase-Enabled-orange.svg)
+![Flutter](https://img.shields.io/badge/Flutter-3.27+-blue.svg)
+![Platform](https://img.shields.io/badge/Platform-Android-green.svg)
+![Status](https://img.shields.io/badge/Status-Beta-yellow.svg)
 
-## 🚨 Features
+**CrisisNet** is a disaster resilience application designed to maintain communication when traditional networks fail. It creates a **self-healing, offline-first mesh network** between devices to propagate critical alerts during emergencies.
 
-### Core Functionality
-- **Real-time Disaster Alerts** - Receive instant notifications about emergencies in your area
-- **Location-targeted Alerts** - Only receive alerts relevant to your geographic location
-- **Multiple Alert Sources** - Aggregate data from USGS, GDACS, OpenWeatherMap, and manual triggers
-- **Manual Alert Creation** - Authority users can create and broadcast custom alerts
+Built with **Flutter** for a beautiful, responsive UI and **Google Nearby Connections** for robust peer-to-peer data transfer.
 
-### Hybrid Communication Model
-- **Internet-based SMS** - Send alerts via Twilio or Africa's Talking for connected users
-- **WiFi Direct Mesh** - Peer-to-peer alert sharing without internet
-- **Bluetooth LE Mesh** - Alert propagation through Bluetooth Low Energy
-- **Automatic Failover** - Seamlessly switches between communication methods
+---
 
-### Reliability Features
-- **Message Deduplication** - Content-hash based deduplication prevents duplicate alerts
-- **Hop Limiting** - Configurable maximum mesh network hops (default: 5)
-- **Alert Expiry** - Automatic cleanup of expired alerts
-- **Offline Storage** - Hive-based local storage for offline access
-- **Anti-Flooding** - Cooldown timers prevent alert flooding
+## 🌟 Key Features
 
-## 📱 Screenshots
+### 📡 Offline Mesh Network
+- **Infrastructure-Less Communication:** Works without Internet, Cellular, or SIM cards.
+- **Hybrid Transport:** utilizes **Bluetooth (BLE & Classic)** and **Wi-Fi Direct** for high-bandwidth, low-latency peer connectivity.
+- **Multi-Hop Relay:** Messages "hop" from device to device, extending range beyond direct line-of-sight.
+- **Smart Deduplication:** Unique content hashing ensures you never receive the same alert twice, preventing network congestion.
 
-*Run the app to see the beautiful dark-themed UI with severity-based styling*
+### 🗺️ Privacy-First Mapping
+- **OpenStreetMap (OSM) Integration:** Replaces expensive Google Maps with a cost-effective, community-driven solution.
+- **Carto Dark Matter Tiles:** sleek, battery-saving dark interface optimized for night usage and OLED screens.
+- **Offline Caching:** Map tiles are cached locally for navigation in disconnected zones.
+
+### ⚡ Real-Time Alerting
+- **Geo-Targeted:** Alerts are filtered by user location to reduce noise.
+- **Severity Coding:** Visual cues (Red/Orange/Yellow) instantly convey threat levels.
+- **Instant Propagation:** Alerts spread virally through the mesh network to all nearby connected peers.
+
+---
+
+## 📱 Device Support
+- **Primary Platform:** Android 8.0+ (API Level 26+)
+- **Tested Environment:** Optimized and verified on **Samsung Galaxy Devices** (Stable mesh performance).
+- **Permissions:** Requires `Location`, `Bluetooth`, and `Nearby WiFi Devices` permissions to function.
+
+> **Note:** Mesh networking relies on hardware-specific radios. Performance may vary on non-Samsung devices or older hardware.
+
+---
 
 ## 🏗️ Architecture
 
 ```
 lib/
-├── config/
-│   ├── app_theme.dart       # Premium dark theme with gradients
-│   └── env_config.dart      # Environment configuration
-├── models/
-│   ├── alert_model.dart     # Disaster alert data model
-│   └── user_model.dart      # User profile model
+├── config/                  # Theming & Enivornment
+├── models/                  # Data Models (Alerts, Users)
 ├── services/
-│   ├── alert_manager.dart   # Central alert coordination
-│   ├── firebase_service.dart # Firebase Auth, Firestore, FCM
-│   ├── disaster_source_service.dart # USGS, GDACS, Weather APIs
-│   ├── mesh_network_service.dart # P2P WiFi Direct & Bluetooth
-│   ├── sms_service.dart     # Twilio & Africa's Talking
-│   ├── notification_service.dart # Push & local notifications
-│   ├── location_service.dart # GPS tracking & geocoding
-│   └── local_storage_service.dart # Hive offline storage
-├── providers/
-│   └── app_provider.dart    # State management
-├── widgets/
-│   ├── alert_card.dart      # Alert display card
-│   ├── network_status_widget.dart # Connectivity indicators
-│   └── common_widgets.dart  # Reusable UI components
+│   ├── mesh_network_service.dart  # Core P2P Logic (Nearby Connections)
+│   ├── alert_manager.dart         # Central Alert Hub (Deduplication, Routing)
+│   ├── location_service.dart      # GPS & Geofencing
+│   └── local_storage_service.dart # Hive (Offline Database)
 ├── screens/
-│   ├── auth/
-│   │   └── auth_screen.dart # Sign in/up screen
-│   └── home/
-│       ├── home_screen.dart # Main alert feed
-│       ├── alert_detail_screen.dart # Alert details
-│       ├── create_alert_screen.dart # Create new alerts
-│       ├── map_screen.dart  # Map view
-│       └── settings_screen.dart # App settings
-└── main.dart                # App entry point
+│   ├── home/                # Main UI Dashboard
+│   │   ├── map_widget.dart  # OSM Implementation
+│   │   └── home_screen.dart # Alert Feed
+│   └── settings/            # Debug & Mesh Controls
+└── widgets/                 # Reusable Components
 ```
-
-## ⚙️ Setup Instructions
-
-### Prerequisites
-- Flutter SDK 3.10+
-- Dart SDK 3.0+
-- Android Studio / VS Code
-- Firebase account
-- (Optional) Twilio / Africa's Talking account for SMS
-
-### 1. Clone the Repository
-```bash
-git clone https://github.com/1-basil/crisisNet.git
-cd crisisNet
-```
-
-### 2. Configure Environment
-Copy the example environment file and fill in your credentials:
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your API keys:
-```env
-# Firebase (Required)
-FIREBASE_API_KEY=your_key
-FIREBASE_PROJECT_ID=your_project_id
-FIREBASE_APP_ID=your_app_id
-# ... other Firebase config
-
-# SMS Gateway (Optional)
-TWILIO_ACCOUNT_SID=your_sid
-TWILIO_AUTH_TOKEN=your_token
-
-# Disaster APIs (Optional)
-OPENWEATHER_API_KEY=your_key
-```
-
-### 3. Firebase Setup
-1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com)
-2. Enable Authentication (Email/Password)
-3. Create Firestore database
-4. Enable Realtime Database
-5. Enable Cloud Messaging
-6. Download config files to:
-   - Android: `android/app/google-services.json`
-   - iOS: `ios/Runner/GoogleService-Info.plist`
-
-### 4. Install Dependencies
-```bash
-flutter pub get
-```
-
-### 5. Run the App
-```bash
-flutter run
-```
-
-## 🔧 Configuration
-
-### Alert Sources
-| Source | Type | API Key Required |
-|--------|------|------------------|
-| USGS | Earthquakes | No |
-| GDACS | Global Disasters | No |
-| OpenWeatherMap | Weather Alerts | Yes |
-| Manual | Authority Alerts | No |
-| Mesh | P2P Relay | No |
-
-### Mesh Network Settings
-Configure in `.env`:
-```env
-MAX_MESH_HOPS=5                    # Maximum relay hops
-BLUETOOTH_SCAN_INTERVAL_SECONDS=30 # BLE scan frequency
-WIFI_DIRECT_DISCOVERY_TIMEOUT_SECONDS=60
-ALERT_DEDUPLICATION_WINDOW_MINUTES=30
-```
-
-## 🔒 Security
-
-- Firebase Authentication for user management
-- Role-based access control (Citizen, Responder, Authority, Admin)
-- Only authorities can create manual alerts
-- Content hashing prevents alert tampering
-
-## 📄 Data Models
-
-### DisasterAlert
-```dart
-- id: Unique identifier
-- title: Alert headline
-- description: Detailed information
-- severity: critical | high | medium | low | info
-- alertType: earthquake | flood | cyclone | tsunami | fire | etc.
-- source: usgs | gdacs | openWeather | manual | meshRelay
-- latitude, longitude: Epicenter coordinates
-- radiusKm: Affected area radius
-- timestamp: Alert time
-- expiresAt: Optional expiry
-- instructions: Safety guidance
-- contentHash: Deduplication hash
-- hopCount: Mesh relay count
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
-## 📜 License
-
-This project is licensed under the MIT License.
-
-## 👥 Team
-
-**Team CodeBlaze** - St Joseph Engineering College
 
 ---
 
-**CrisisNet** - *Saving lives through real-time communication* 🚨
+## 🚀 Getting Started
+
+### Prerequisites
+- **Flutter SDK**: 3.27 or higher
+- **Android Device**: Physical device required for Mesh (Emulator cannot emulate Bluetooth/WiFi Direct radios)
+- **Firebase Project**: (Optional for Mesh-only mode)
+
+### Installation
+
+1. **Clone the Repo**
+   ```bash
+   git clone https://github.com/1-basil/crisisNet.git
+   cd crisisNet
+   ```
+
+2. **Install Dependencies**
+   ```bash
+   flutter pub get
+   ```
+
+3. **Configure Environment**
+   Create a `.env` file in the root (optional for basic mesh testing):
+   ```env
+   MAX_MESH_HOPS=5
+   ALERT_DEDUPLICATION_WINDOW_MINUTES=30
+   ```
+
+4. **Run on Device**
+   Connect your Android phone and run:
+   ```bash
+   flutter run
+   ```
+
+### 🧪 Testing the Mesh
+1. Install the app on **two physical Android devices**.
+2. Grant all requested permissions (Location, Bluetooth, Nearby).
+3. Go to **Settings** on both phones.
+4. You should see **"Connected Peers: 1"** in the Mesh Debug Info panel.
+5. Tap **"Trigger Test Alert"** on Device A.
+6. Device B will receive the alert instantly!
+
+---
+
+## � Troubleshooting
+
+- **"Status: Error"**: Ensure Bluetooth and Location are ON.
+- **No Peers Found**: Toggle Airplane mode on/off to reset radios. Ensure devices are within 30 meters.
+- **Duplicate Alerts**: The system automatically filters duplicates within a time window. Wait 1 minute or trigger a fresh test alert.
+- **Map not loading**: Requires internet for first load (to cache tiles).
+
+---
+
+## 🤝 Contribution
+
+We welcome contributions! Please open an issue or PR to help us build a more resilient world.
+
+**Team CodeBlaze** - St Joseph Engineering College
+*Saving lives through code.*
