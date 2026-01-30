@@ -4,10 +4,10 @@
 CS04DS
 
 ## Team Name
-<CodeBlaze>
+CodeBlaze
 
 ## College Name
-<St Joseph Engineering College>  
+St Joseph Engineering College
 
 
 ---
