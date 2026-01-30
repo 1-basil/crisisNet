@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:xml2json/xml2json.dart';
 import '../config/env_config.dart';
 import '../models/alert_model.dart';
+import 'threat_validator.dart';
 
 /// Service for ingesting disaster data from verified sources
 class DisasterSourceService {
@@ -32,6 +33,9 @@ class DisasterSourceService {
   Stream<DisasterAlert> get alertStream => _alertController.stream;
 
   Timer? _pollingTimer;
+
+  // Threat validator instance
+  final ThreatValidator _validator = ThreatValidator();
 
   /// Start polling all sources
   void startPolling({Duration interval = const Duration(minutes: 5)}) {
@@ -133,10 +137,14 @@ class DisasterSourceService {
         }).toList();
 
         _lastFetch['usgs_$feedType'] = DateTime.now();
-        for (final alert in alerts) {
+        
+        // Validate and filter alerts
+        final validatedAlerts = await _validateAlerts(alerts);
+        
+        for (final alert in validatedAlerts) {
           _alertController.add(alert);
         }
-        return alerts;
+        return validatedAlerts;
       }
     } catch (e) {
       print('USGS fetch error: $e');
@@ -192,10 +200,14 @@ class DisasterSourceService {
         }).toList();
 
         _lastFetch['gdacs'] = DateTime.now();
-        for (final alert in alerts) {
+        
+        // Validate and filter alerts
+        final validatedAlerts = await _validateAlerts(alerts);
+        
+        for (final alert in validatedAlerts) {
           _alertController.add(alert);
         }
-        return alerts;
+        return validatedAlerts;
       }
     } catch (e) {
       print('GDACS fetch error: $e');
@@ -246,10 +258,14 @@ class DisasterSourceService {
         }).toList();
 
         _lastFetch['weather_${lat}_$lng'] = DateTime.now();
-        for (final a in alerts) {
+        
+        // Validate and filter alerts
+        final validatedAlerts = await _validateAlerts(alerts);
+        
+        for (final a in validatedAlerts) {
           _alertController.add(a);
         }
-        return alerts;
+        return validatedAlerts;
       }
     } catch (e) {
       print('Weather fetch error: $e');
@@ -259,7 +275,7 @@ class DisasterSourceService {
   }
 
   /// Create a manual alert (for authorities)
-  DisasterAlert createManualAlert({
+  Future<DisasterAlert?> createManualAlert({
     required String title,
     required String description,
     required String severity,
@@ -269,22 +285,40 @@ class DisasterSourceService {
     double radiusKm = 50,
     String? instructions,
     DateTime? expiresAt,
-  }) {
+    String? authorityId,
+  }) async {
     final alert = DisasterAlert(
       title: title,
       description: description,
       severity: severity,
       alertType: alertType,
-      source: 'manual',
+      source: authorityId != null ? 'authority' : 'manual',
       latitude: latitude,
       longitude: longitude,
       radiusKm: radiusKm,
       instructions: instructions,
       expiresAt: expiresAt,
+      verifiedBy: authorityId,
     );
 
-    _alertController.add(alert);
-    return alert;
+    // Validate manual alert
+    final validation = await _validator.validate(alert, authorityId: authorityId);
+    
+    if (!validation.isValid) {
+      print('Manual alert rejected: ${validation.rejectionReason}');
+      return null;
+    }
+
+    // Update alert with validation results
+    final validatedAlert = alert.copyWith(
+      verificationLevel: validation.verificationLevel,
+      credibilityScore: validation.credibilityScore,
+      validationMetadata: validation.metadata,
+      verificationTimestamp: DateTime.now(),
+    );
+
+    _alertController.add(validatedAlert);
+    return validatedAlert;
   }
 
   // Helper methods
@@ -419,6 +453,41 @@ TSUNAMI WARNING
 
   String _getWeatherInstructions(String? event) {
     return 'Weather alert in effect. Take precautions and follow local emergency guidance.';
+  }
+
+  /// Validate alerts and attach validation metadata
+  Future<List<DisasterAlert>> _validateAlerts(List<DisasterAlert> alerts) async {
+    final List<DisasterAlert> validatedAlerts = [];
+
+    for (final alert in alerts) {
+      try {
+        final validation = await _validator.validate(alert);
+
+        if (validation.isValid) {
+          // Update alert with validation results
+          final validatedAlert = alert.copyWith(
+            verificationLevel: validation.verificationLevel,
+            credibilityScore: validation.credibilityScore,
+            validationMetadata: validation.metadata,
+            verificationTimestamp: DateTime.now(),
+          );
+          validatedAlerts.add(validatedAlert);
+        } else {
+          print(
+              'Alert rejected: ${alert.title} - ${validation.rejectionReason}');
+        }
+      } catch (e) {
+        print('Validation error for alert ${alert.id}: $e');
+        // On validation error, add with low credibility
+        validatedAlerts.add(alert.copyWith(
+          verificationLevel: 'unverified',
+          credibilityScore: 0.3,
+          validationMetadata: {'error': e.toString()},
+        ));
+      }
+    }
+
+    return validatedAlerts;
   }
 
   void dispose() {

@@ -95,6 +95,22 @@ class DisasterAlert {
   @HiveField(17)
   final Map<String, dynamic>? metadata;
 
+  // Threat Validation Fields
+  @HiveField(18)
+  final String verificationLevel; // unverified, partial, verified, trusted
+
+  @HiveField(19)
+  final double credibilityScore; // 0.0 to 1.0
+
+  @HiveField(20)
+  final Map<String, dynamic>? validationMetadata;
+
+  @HiveField(21)
+  final String? verifiedBy; // Authority ID for manual alerts
+
+  @HiveField(22)
+  final DateTime? verificationTimestamp;
+
   DisasterAlert({
     String? id,
     required this.title,
@@ -114,6 +130,11 @@ class DisasterAlert {
     this.deliveryStatus = 'pending',
     this.isRead = false,
     this.metadata,
+    this.verificationLevel = 'unverified',
+    this.credibilityScore = 0.0,
+    this.validationMetadata,
+    this.verifiedBy,
+    this.verificationTimestamp,
   }) : id = id ?? const Uuid().v4(),
        timestamp = timestamp ?? DateTime.now(),
        contentHash =
@@ -248,6 +269,11 @@ class DisasterAlert {
     String? deliveryStatus,
     bool? isRead,
     Map<String, dynamic>? metadata,
+    String? verificationLevel,
+    double? credibilityScore,
+    Map<String, dynamic>? validationMetadata,
+    String? verifiedBy,
+    DateTime? verificationTimestamp,
   }) {
     return DisasterAlert(
       id: id ?? this.id,
@@ -268,6 +294,11 @@ class DisasterAlert {
       deliveryStatus: deliveryStatus ?? this.deliveryStatus,
       isRead: isRead ?? this.isRead,
       metadata: metadata ?? this.metadata,
+      verificationLevel: verificationLevel ?? this.verificationLevel,
+      credibilityScore: credibilityScore ?? this.credibilityScore,
+      validationMetadata: validationMetadata ?? this.validationMetadata,
+      verifiedBy: verifiedBy ?? this.verifiedBy,
+      verificationTimestamp: verificationTimestamp ?? this.verificationTimestamp,
     );
   }
 
@@ -279,12 +310,12 @@ class DisasterAlert {
 
   /// Check if alert is relevant to a location
   bool isRelevantTo(double userLat, double userLng) {
-    final distance = _calculateDistance(latitude, longitude, userLat, userLng);
+    final distance = calculateDistance(latitude, longitude, userLat, userLng);
     return distance <= radiusKm;
   }
 
   /// Calculate distance between two coordinates (Haversine formula)
-  static double _calculateDistance(
+  static double calculateDistance(
     double lat1,
     double lng1,
     double lat2,
