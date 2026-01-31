@@ -265,12 +265,14 @@ class _CreateAlertScreenState extends State<CreateAlertScreen> {
               isOutlined: true,
               width: double.infinity,
               onPressed: () async {
+                final navigator = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
                 await context.read<AppProvider>().triggerTestAlert();
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  messenger.showSnackBar(
                     const SnackBar(content: Text('Test alert sent')),
                   );
-                  Navigator.pop(context);
+                  navigator.pop();
                 }
               },
             ),
@@ -305,9 +307,11 @@ class _CreateAlertScreenState extends State<CreateAlertScreen> {
         Navigator.pop(context);
       }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Error: $e')));
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

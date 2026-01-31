@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:xml2json/xml2json.dart';
@@ -62,7 +63,7 @@ class DisasterSourceService {
         allAlerts.addAll(earthquakes);
       }
     } catch (e) {
-      print('Error fetching USGS data: $e');
+      debugPrint('Error fetching USGS data: $e');
     }
 
     try {
@@ -71,7 +72,7 @@ class DisasterSourceService {
         allAlerts.addAll(gdacs);
       }
     } catch (e) {
-      print('Error fetching GDACS data: $e');
+      debugPrint('Error fetching GDACS data: $e');
     }
 
     try {
@@ -80,7 +81,7 @@ class DisasterSourceService {
         allAlerts.addAll(weather);
       }
     } catch (e) {
-      print('Error fetching weather data: $e');
+      debugPrint('Error fetching weather data: $e');
     }
 
     return allAlerts;
@@ -150,7 +151,7 @@ class DisasterSourceService {
         return alerts;
       }
     } catch (e) {
-      print('USGS fetch error: $e');
+      debugPrint('USGS fetch error: $e');
     }
 
     return [];
@@ -209,7 +210,7 @@ class DisasterSourceService {
         return alerts;
       }
     } catch (e) {
-      print('GDACS fetch error: $e');
+      debugPrint('GDACS fetch error: $e');
     }
 
     return [];
@@ -263,7 +264,7 @@ class DisasterSourceService {
         return alerts;
       }
     } catch (e) {
-      print('Weather fetch error: $e');
+      debugPrint('Weather fetch error: $e');
     }
 
     return [];
@@ -351,8 +352,9 @@ class DisasterSourceService {
   String _determineWeatherSeverity(String? event) {
     if (event == null) return 'info';
     final lower = event.toLowerCase();
-    if (lower.contains('extreme') || lower.contains('severe'))
+    if (lower.contains('extreme') || lower.contains('severe')) {
       return 'critical';
+    }
     if (lower.contains('warning')) return 'high';
     if (lower.contains('watch') || lower.contains('advisory')) return 'medium';
     return 'low';
@@ -366,8 +368,9 @@ class DisasterSourceService {
     if (lower.contains('cold') || lower.contains('freeze')) return 'coldwave';
     if (lower.contains('fire')) return 'fire';
     if (lower.contains('tornado') || lower.contains('storm')) return 'storm';
-    if (lower.contains('hurricane') || lower.contains('cyclone'))
+    if (lower.contains('hurricane') || lower.contains('cyclone')) {
       return 'cyclone';
+    }
     return 'storm';
   }
 

@@ -94,10 +94,10 @@ class SettingsScreen extends StatelessWidget {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppTheme.accentBlue.withOpacity(0.1),
+                        color: AppTheme.accentBlue.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: AppTheme.accentBlue.withOpacity(0.3),
+                          color: AppTheme.accentBlue.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Row(
@@ -373,7 +373,7 @@ class _SettingsTile extends StatelessWidget {
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: (iconColor ?? AppTheme.textMuted).withOpacity(0.1),
+            color: (iconColor ?? AppTheme.textMuted).withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: iconColor ?? AppTheme.textMuted, size: 20),
@@ -421,7 +421,8 @@ class _ToggleTile extends StatelessWidget {
       trailing: Switch(
         value: value,
         onChanged: onChanged,
-        activeColor: AppTheme.accentGreen,
+        activeThumbColor: AppTheme.accentGreen,
+        activeTrackColor: AppTheme.accentGreen.withValues(alpha: 0.5),
       ),
     );
   }

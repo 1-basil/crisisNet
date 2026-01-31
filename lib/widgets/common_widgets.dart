@@ -88,8 +88,8 @@ class _GlassButtonState extends State<GlassButton>
                 boxShadow: !widget.isOutlined
                     ? [
                         BoxShadow(
-                          color: AppTheme.primaryRed.withOpacity(
-                            _isPressed ? 0.5 : 0.3,
+                          color: AppTheme.primaryRed.withValues(
+                            alpha: _isPressed ? 0.5 : 0.3,
                           ),
                           blurRadius: _isPressed ? 20 : 15,
                           offset: const Offset(0, 4),
@@ -179,7 +179,7 @@ class SeverityButtonGroup extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? color.withOpacity(0.2)
+                      ? color.withValues(alpha: 0.2)
                       : AppTheme.darkCard,
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(

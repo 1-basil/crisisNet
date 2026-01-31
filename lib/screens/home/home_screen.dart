@@ -71,11 +71,13 @@ class _HomeScreenState extends State<HomeScreen>
           decoration: BoxDecoration(
             color: AppTheme.darkSurface,
             border: Border(
-              top: BorderSide(color: AppTheme.darkBorder.withOpacity(0.5)),
+              top: BorderSide(
+                color: AppTheme.darkBorder.withValues(alpha: 0.5),
+              ),
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.3),
                 blurRadius: 20,
                 offset: const Offset(0, -5),
               ),
@@ -191,7 +193,7 @@ class _AlertsFeed extends StatelessWidget {
               actions: [
                 // Network status indicator
                 CompactNetworkStatus(
-                  isOnline: true, // TODO: Connect to connectivity
+                  isOnline: provider.isOnline,
                   meshStatus: provider.meshStatus,
                   peerCount: provider.meshPeerCount,
                 ),
@@ -212,7 +214,7 @@ class _AlertsFeed extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(top: 16),
                 child: NetworkStatusWidget(
-                  isOnline: true,
+                  isOnline: provider.isOnline,
                   meshStatus: provider.meshStatus,
                   peerCount: provider.meshPeerCount,
                   onTap: () {
@@ -283,8 +285,10 @@ class _AlertsFeed extends StatelessWidget {
             _NetworkDetailRow(
               icon: Icons.wifi,
               title: 'Internet Connection',
-              value: 'Connected',
-              color: AppTheme.accentGreen,
+              value: provider.isOnline ? 'Connected' : 'Offline',
+              color: provider.isOnline
+                  ? AppTheme.accentGreen
+                  : AppTheme.severityCritical,
             ),
             const SizedBox(height: 16),
             _NetworkDetailRow(
@@ -432,7 +436,7 @@ class _FilterChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
             color: isSelected
-                ? (color ?? AppTheme.primaryRed).withOpacity(0.2)
+                ? (color ?? AppTheme.primaryRed).withValues(alpha: 0.2)
                 : AppTheme.glassWhite,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
@@ -556,13 +560,13 @@ class _EmptyState extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(32),
             decoration: BoxDecoration(
-              color: AppTheme.accentGreen.withOpacity(0.1),
+              color: AppTheme.accentGreen.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: Icon(
               Icons.check_circle_outline,
               size: 64,
-              color: AppTheme.accentGreen.withOpacity(0.7),
+              color: AppTheme.accentGreen.withValues(alpha: 0.7),
             ),
           ),
           const SizedBox(height: 24),
@@ -620,7 +624,7 @@ class _NavItem extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppTheme.primaryRed.withOpacity(0.1)
+              ? AppTheme.primaryRed.withValues(alpha: 0.1)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),
@@ -783,7 +787,7 @@ class _SourceCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: color, size: 24),
@@ -812,7 +816,12 @@ class _SourceCard extends StatelessWidget {
               ],
             ),
           ),
-          Switch(value: isEnabled, onChanged: onChanged, activeColor: color),
+          Switch(
+            value: isEnabled,
+            onChanged: onChanged,
+            activeThumbColor: color,
+            activeTrackColor: color.withValues(alpha: 0.5),
+          ),
         ],
       ),
     ).animate().fadeIn().slideX(begin: 0.1);

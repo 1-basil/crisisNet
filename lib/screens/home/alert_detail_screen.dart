@@ -54,7 +54,7 @@ class AlertDetailScreen extends StatelessWidget {
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: severityColor.withOpacity(0.15),
+                      color: severityColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -120,12 +120,12 @@ class AlertDetailScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: (color ?? AppTheme.darkCard).withOpacity(
-          color != null ? 0.1 : 1,
+        color: (color ?? AppTheme.darkCard).withValues(
+          alpha: color != null ? 0.1 : 1.0,
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: color?.withOpacity(0.3) ?? AppTheme.darkBorder,
+          color: color?.withValues(alpha: 0.3) ?? AppTheme.darkBorder,
         ),
       ),
       child: Column(
@@ -249,7 +249,7 @@ class AlertDetailScreen extends StatelessWidget {
       decoration: BoxDecoration(
         color: AppTheme.darkSurface,
         border: Border(
-          top: BorderSide(color: AppTheme.darkBorder.withOpacity(0.5)),
+          top: BorderSide(color: AppTheme.darkBorder.withValues(alpha: 0.5)),
         ),
       ),
       child: SafeArea(

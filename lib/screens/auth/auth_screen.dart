@@ -47,7 +47,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   borderRadius: BorderRadius.circular(20),
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.primaryRed.withOpacity(0.3),
+                      color: AppTheme.primaryRed.withValues(alpha: 0.3),
                       blurRadius: 20,
                     ),
                   ],
@@ -111,8 +111,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       obscureText: true,
                       validator: (v) {
                         if (v?.isEmpty ?? true) return 'Password is required';
-                        if (v!.length < 6)
+                        if (v!.length < 6) {
                           return 'Password must be at least 6 characters';
+                        }
                         return null;
                       },
                     ),
@@ -174,17 +175,20 @@ class _AuthScreenState extends State<AuthScreen> {
           _nameController.text.trim(),
         );
       }
-      if (mounted)
+      if (mounted) {
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(builder: (_) => const HomeScreen()),
         );
+      }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error: ${context.read<AppProvider>().error ?? e}'),
-        ),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: ${context.read<AppProvider>().error ?? e}'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

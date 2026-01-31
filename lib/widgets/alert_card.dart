@@ -34,17 +34,17 @@ class AlertCard extends StatelessWidget {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: AppTheme.darkCard.withOpacity(0.8),
+            color: AppTheme.darkCard.withValues(alpha: 0.8),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: alert.isRead
                   ? AppTheme.darkBorder
-                  : severityColor.withOpacity(0.3),
+                  : severityColor.withValues(alpha: 0.3),
               width: 1,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.2),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
@@ -85,7 +85,7 @@ class AlertCard extends StatelessWidget {
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: severityColor.withOpacity(0.4),
+                                    color: severityColor.withValues(alpha: 0.4),
                                     blurRadius: 6,
                                   ),
                                 ],
@@ -162,14 +162,18 @@ class AlertCard extends StatelessWidget {
                               Icon(
                                 Icons.hub_outlined,
                                 size: 12,
-                                color: AppTheme.accentBlue.withOpacity(0.6),
+                                color: AppTheme.accentBlue.withValues(
+                                  alpha: 0.6,
+                                ),
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 'Relayed via mesh device',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppTheme.accentBlue.withOpacity(0.6),
+                                  color: AppTheme.accentBlue.withValues(
+                                    alpha: 0.6,
+                                  ),
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
@@ -192,7 +196,7 @@ class AlertCard extends StatelessWidget {
       alignment: Alignment.centerRight,
       padding: const EdgeInsets.only(right: 24),
       decoration: BoxDecoration(
-        color: AppTheme.severityCritical.withOpacity(0.2),
+        color: AppTheme.severityCritical.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(20),
       ),
       child: const Icon(

@@ -6,6 +6,7 @@ import '../services/firebase_service.dart';
 import '../services/mesh_network_service.dart';
 import '../services/location_service.dart';
 import '../services/local_storage_service.dart';
+import '../services/connectivity_service.dart';
 
 /// Main application state provider
 class AppProvider extends ChangeNotifier {
@@ -14,6 +15,7 @@ class AppProvider extends ChangeNotifier {
   final MeshNetworkService _meshNetwork = MeshNetworkService();
   final LocationService _locationService = LocationService();
   final LocalStorageService _localStorage = LocalStorageService();
+  final ConnectivityService _connectivityService = ConnectivityService();
 
   // State
   bool _isInitialized = false;
@@ -25,12 +27,13 @@ class AppProvider extends ChangeNotifier {
   MeshNetworkStatus _meshStatus = MeshNetworkStatus.uninitialized;
   int _meshPeerCount = 0;
   String? _currentAddress;
+  bool _isOnline = true;
 
   // Filter & sort state
   String? _severityFilter;
   String? _typeFilter;
   bool _showUnreadOnly = false;
-  Map<String, bool> _sourceSettings = {
+  final Map<String, bool> _sourceSettings = {
     'usgs': true,
     'gdacs': true,
     'openweather': true,
@@ -53,6 +56,7 @@ class AppProvider extends ChangeNotifier {
   bool get isAuthority => _currentUser?.isAuthority ?? false;
   double? get userLatitude => _locationService.latitude;
   double? get userLongitude => _locationService.longitude;
+  bool get isOnline => _isOnline;
 
   int get unreadCount => _alerts.where((a) => !a.isRead).length;
   int get criticalCount =>
@@ -84,6 +88,9 @@ class AppProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      // Initialize connectivity service
+      await _connectivityService.initialize();
+
       // Initialize alert manager (handles all services)
       await _alertManager.initialize();
 
@@ -135,6 +142,12 @@ class AppProvider extends ChangeNotifier {
     // Address stream
     _locationService.addressStream.listen((address) {
       _currentAddress = address;
+      notifyListeners();
+    });
+
+    // Connectivity stream
+    _connectivityService.connectivityStream.listen((isOnline) {
+      _isOnline = isOnline;
       notifyListeners();
     });
   }
@@ -382,6 +395,7 @@ class AppProvider extends ChangeNotifier {
   @override
   void dispose() {
     _alertManager.dispose();
+    _connectivityService.dispose();
     super.dispose();
   }
 }

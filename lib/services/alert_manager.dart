@@ -315,7 +315,7 @@ class AlertManager {
       description:
           'This is a test of the emergency alert system. '
           'No action is required. This is only a test.',
-      severity: 'info',
+      severity: 'critical', // Use critical to play emergency alert sound
       alertType: 'other',
       latitude: _locationService.latitude ?? 0,
       longitude: _locationService.longitude ?? 0,

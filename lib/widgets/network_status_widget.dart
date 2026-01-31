@@ -31,7 +31,7 @@ class NetworkStatusWidget extends StatelessWidget {
           border: Border.all(color: AppTheme.darkBorder),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -124,7 +124,12 @@ class _StatusIndicator extends StatelessWidget {
                 color: color,
                 shape: BoxShape.circle,
                 boxShadow: isActive
-                    ? [BoxShadow(color: color.withOpacity(0.5), blurRadius: 4)]
+                    ? [
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.5),
+                          blurRadius: 4,
+                        ),
+                      ]
                     : null,
               ),
             )
@@ -172,12 +177,14 @@ class _PeerCountBadge extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                AppTheme.accentBlue.withOpacity(0.2),
-                AppTheme.accentBlue.withOpacity(0.1),
+                AppTheme.accentBlue.withValues(alpha: 0.2),
+                AppTheme.accentBlue.withValues(alpha: 0.1),
               ],
             ),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: AppTheme.accentBlue.withOpacity(0.3)),
+            border: Border.all(
+              color: AppTheme.accentBlue.withValues(alpha: 0.3),
+            ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -198,7 +205,7 @@ class _PeerCountBadge extends StatelessWidget {
         .animate(onPlay: (controller) => controller.repeat())
         .shimmer(
           duration: 2000.ms,
-          color: AppTheme.accentBlue.withOpacity(0.3),
+          color: AppTheme.accentBlue.withValues(alpha: 0.3),
         );
   }
 }

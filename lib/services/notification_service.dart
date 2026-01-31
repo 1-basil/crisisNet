@@ -58,6 +58,11 @@ class NotificationService {
     _setupFcmHandlers();
   }
 
+  // Custom sound for emergency alerts (from res/raw folder)
+  static const _emergencyAlertSound = RawResourceAndroidNotificationSound(
+    'emergency_alert',
+  );
+
   /// Create Android notification channels
   Future<void> _createNotificationChannels() async {
     final androidPlugin = _localNotifications
@@ -66,7 +71,7 @@ class NotificationService {
         >();
 
     if (androidPlugin != null) {
-      // Critical alerts channel (high importance, bypass DND)
+      // Critical alerts channel (high importance, bypass DND, custom alarm sound)
       await androidPlugin.createNotificationChannel(
         const AndroidNotificationChannel(
           _criticalChannelId,
@@ -74,13 +79,14 @@ class NotificationService {
           description: 'Critical disaster alerts requiring immediate attention',
           importance: Importance.max,
           playSound: true,
+          sound: _emergencyAlertSound,
           enableVibration: true,
           enableLights: true,
           ledColor: Color.fromARGB(255, 255, 0, 0),
         ),
       );
 
-      // High alerts channel
+      // High alerts channel (custom alarm sound)
       await androidPlugin.createNotificationChannel(
         const AndroidNotificationChannel(
           _highChannelId,
@@ -88,11 +94,12 @@ class NotificationService {
           description: 'High priority disaster alerts',
           importance: Importance.high,
           playSound: true,
+          sound: _emergencyAlertSound,
           enableVibration: true,
         ),
       );
 
-      // Other alerts channel
+      // Other alerts channel (default sound)
       await androidPlugin.createNotificationChannel(
         const AndroidNotificationChannel(
           _normalChannelId,
@@ -151,7 +158,7 @@ class NotificationService {
       payload: alert.id,
     );
 
-    // Vibrate for critical alerts
+    // Play alarm sound AND vibrate for critical alerts
     if (alert.severity == 'critical') {
       await _vibrateForCritical();
     }
@@ -167,6 +174,9 @@ class NotificationService {
   }) async {
     final channelId = _getChannelForSeverity(severity);
 
+    // Use custom sound for critical/high severity alerts
+    final useCustomSound = severity == 'critical' || severity == 'high';
+
     final androidDetails = AndroidNotificationDetails(
       channelId,
       _getChannelName(channelId),
@@ -177,13 +187,18 @@ class NotificationService {
       color: _getNotificationColor(severity),
       styleInformation: BigTextStyleInformation(body),
       fullScreenIntent: severity == 'critical',
+      playSound: true,
+      sound: useCustomSound ? _emergencyAlertSound : null,
+      audioAttributesUsage: severity == 'critical'
+          ? AudioAttributesUsage.alarm
+          : AudioAttributesUsage.notification,
     );
 
     const iosDetails = DarwinNotificationDetails(
       presentAlert: true,
       presentBadge: true,
       presentSound: true,
-      interruptionLevel: InterruptionLevel.timeSensitive,
+      interruptionLevel: InterruptionLevel.critical,
     );
 
     final details = NotificationDetails(
@@ -201,29 +216,76 @@ class NotificationService {
 
   /// Vibrate pattern for critical alerts
   Future<void> _vibrateForCritical() async {
-    final hasVibrator = await Vibration.hasVibrator() ?? false;
+    final hasVibrator = await Vibration.hasVibrator();
     if (hasVibrator) {
-      // SOS-like pattern
+      // Extended intense SOS pattern (6-7 seconds total)
+      // Pattern repeats multiple times for maximum attention
       await Vibration.vibrate(
         pattern: [
-          0,
-          200,
-          100,
-          200,
-          100,
-          200,
+          0, // Start immediately
+          // First SOS cycle
+          300, // Short burst (S)
+          150, // Pause
+          300, // Short burst (S)
+          150, // Pause
+          300, // Short burst (S)
+          300, // Longer pause
+          600, // Long burst (O)
+          200, // Pause
+          600, // Long burst (O)
+          200, // Pause
+          600, // Long burst (O)
+          300, // Longer pause
+          300, // Short burst (S)
+          150, // Pause
+          300, // Short burst (S)
+          150, // Pause
+          300, // Short burst (S)
+          400, // Pause before repeat
+          // Second SOS cycle
+          300, // Short burst (S)
+          150,
           300,
-          500,
+          150,
           300,
-          500,
           300,
-          500,
+          600, // Long burst (O)
+          200,
+          600,
+          200,
+          600,
           300,
+          300, // Short burst (S)
+          150,
+          300,
+          150,
+          300,
+          400, // Pause before repeat
+          // Third SOS cycle
+          300, // Short burst (S)
+          150,
+          300,
+          150,
+          300,
+          300,
+          600, // Long burst (O)
           200,
-          100,
+          600,
           200,
-          100,
+          600,
+          300,
+          300, // Short burst (S)
+          150,
+          300,
+          150,
+          300,
+          400, // Pause before final burst
+          // Final attention-grabbing burst
+          800, // Very long final burst
           200,
+          800,
+          200,
+          800,
         ],
       );
     }

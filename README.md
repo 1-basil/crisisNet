@@ -1,121 +1,119 @@
-# CrisisNet - Resilient Mesh Alert System 🚨
+# Project Name: CrisisNet – Real-Time Disaster Alert & Communication System  
+**Problem Statement ID:** CS04DS
+**Team Name:** CodeBlaze 
+**College Name:** St Joseph Engineering College
+---
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Flutter](https://img.shields.io/badge/Flutter-3.27+-blue.svg)
-![Platform](https://img.shields.io/badge/Platform-Android-green.svg)
-![Status](https://img.shields.io/badge/Status-Beta-yellow.svg)
+## Problem Statement
 
-**CrisisNet** is a disaster resilience application designed to maintain communication when traditional networks fail. It creates a **self-healing, offline-first mesh network** between devices to propagate critical alerts during emergencies.
+During natural or man-made disasters such as floods, earthquakes, fires, or industrial accidents, timely and reliable communication is critical to save lives. Existing alert systems heavily depend on internet connectivity and centralized infrastructure, which often fail during disasters due to power outages or network breakdowns. Additionally, repeated alerts can cause panic, while missed alerts can result in severe loss of life and property.
 
-Built with **Flutter** for a beautiful, responsive UI and **Google Nearby Connections** for robust peer-to-peer data transfer.
+There is a need for a resilient, real-time disaster communication system that can disseminate verified alerts to authorities and the public, even in low or no-internet conditions, without overwhelming users with duplicate notifications.
 
 ---
 
-## 🌟 Key Features
+## Proposed Solution
 
-### 📡 Offline Mesh Network
-- **Infrastructure-Less Communication:** Works without Internet, Cellular, or SIM cards.
-- **Hybrid Transport:** utilizes **Bluetooth (BLE & Classic)** and **Wi-Fi Direct** for high-bandwidth, low-latency peer connectivity.
-- **Multi-Hop Relay:** Messages "hop" from device to device, extending range beyond direct line-of-sight.
-- **Smart Deduplication:** Unique content hashing ensures you never receive the same alert twice, preventing network congestion.
+CrisisNet is a hybrid disaster alert system that enables **real-time, location-based emergency communication** using both internet-dependent and offline technologies.
 
-### 🗺️ Privacy-First Mapping
-- **OpenStreetMap (OSM) Integration:** Replaces expensive Google Maps with a cost-effective, community-driven solution.
-- **Carto Dark Matter Tiles:** sleek, battery-saving dark interface optimized for night usage and OLED screens.
-- **Offline Caching:** Map tiles are cached locally for navigation in disconnected zones.
-
-### ⚡ Real-Time Alerting
-- **Geo-Targeted:** Alerts are filtered by user location to reduce noise.
-- **Severity Coding:** Visual cues (Red/Orange/Yellow) instantly convey threat levels.
-- **Instant Propagation:** Alerts spread virally through the mesh network to all nearby connected peers.
+The system works as follows:
+- Authorities publish verified disaster alerts through a secure admin interface.
+- Alerts are delivered to users via:
+  - Internet-based push notifications (Firebase Cloud Messaging).
+  - SMS for users with limited connectivity.
+  - Wi-Fi Direct and Bluetooth Mesh for peer-to-peer propagation when internet is unavailable.
+- A message de-duplication mechanism ensures each alert is received **only once per device**, preventing alert flooding.
+- Users within the affected geographic radius automatically receive alerts without manual subscription.
 
 ---
 
-## 📱 Device Support
-- **Primary Platform:** Android 8.0+ (API Level 26+)
-- **Tested Environment:** Optimized and verified on **Samsung Galaxy Devices** (Stable mesh performance).
-- **Permissions:** Requires `Location`, `Bluetooth`, and `Nearby WiFi Devices` permissions to function.
+## Innovation & Creativity
 
-> **Note:** Mesh networking relies on hardware-specific radios. Performance may vary on non-Samsung devices or older hardware.
-
----
-
-## 🏗️ Architecture
-
-```
-lib/
-├── config/                  # Theming & Enivornment
-├── models/                  # Data Models (Alerts, Users)
-├── services/
-│   ├── mesh_network_service.dart  # Core P2P Logic (Nearby Connections)
-│   ├── alert_manager.dart         # Central Alert Hub (Deduplication, Routing)
-│   ├── location_service.dart      # GPS & Geofencing
-│   └── local_storage_service.dart # Hive (Offline Database)
-├── screens/
-│   ├── home/                # Main UI Dashboard
-│   │   ├── map_widget.dart  # OSM Implementation
-│   │   └── home_screen.dart # Alert Feed
-│   └── settings/            # Debug & Mesh Controls
-└── widgets/                 # Reusable Components
-```
+- **Offline Mesh Communication:** Uses Wi-Fi Direct and Bluetooth Mesh to propagate alerts device-to-device when the internet is down.
+- **Smart Alert De-duplication:** Each alert carries a unique hash ID to prevent repeated message delivery.
+- **Location-Aware Broadcasting:** Alerts are sent only to users within the affected region, reducing noise and panic.
+- **Authority Verification Layer:** Prevents misinformation by allowing alerts only from authenticated disaster management authorities.
+- **Scalable Architecture:** Supports thousands of concurrent users during emergencies.
 
 ---
 
-## 🚀 Getting Started
+## Technical Complexity & Stack
+
+### Frontend
+- Flutter (Android)
+- Dart
+
+### Backend
+- Firebase Firestore
+- Firebase Cloud Functions
+
+### Communication
+- Wi-Fi Direct
+- Bluetooth Mesh Networking
+- Firebase Cloud Messaging (FCM)
+- SMS Gateway API
+
+### Other Tools & Technologies
+- OpenStreetMap(Geofencing & location filtering)
+- REST APIs
+- Git & GitHub
+- Android SDK
+
+---
+
+## Usability & Impact
+
+### Target Users
+- General public in disaster-prone regions
+- Disaster management authorities
+- Emergency response teams
+
+### User Interaction
+- Users install the app and grant location and communication permissions.
+- Alerts are received automatically without manual action.
+- Offline users receive alerts via nearby devices using mesh networking.
+
+### Real-World Impact
+- Faster emergency response and evacuation.
+- Reduced dependency on internet infrastructure.
+- Minimized misinformation and alert fatigue.
+- Potential to save lives during large-scale disasters.
+
+---
+
+## Setup Instructions
 
 ### Prerequisites
-- **Flutter SDK**: 3.27 or higher
-- **Android Device**: Physical device required for Mesh (Emulator cannot emulate Bluetooth/WiFi Direct radios)
-- **Firebase Project**: (Optional for Mesh-only mode)
+- Flutter SDK installed
+- Android Studio / VS Code
+- Firebase project configured
 
-### Installation
+### Steps to Run Locally
 
-1. **Clone the Repo**
+1. Clone the repository:
    ```bash
-   git clone https://github.com/1-basil/crisisNet.git
-   cd crisisNet
+   git clone https://github.com/your-username/crisisnet.git
    ```
 
-2. **Install Dependencies**
+2. Navigate to the project directory:
+   ```bash
+   cd crisisnet
+   ```
+
+3. Install dependencies:
    ```bash
    flutter pub get
    ```
 
-3. **Configure Environment**
-   Create a `.env` file in the root (optional for basic mesh testing):
-   ```env
-   MAX_MESH_HOPS=5
-   ALERT_DEDUPLICATION_WINDOW_MINUTES=30
-   ```
-
-4. **Run on Device**
-   Connect your Android phone and run:
+4. Run the app:
    ```bash
    flutter run
-   ```
-
-### 🧪 Testing the Mesh
-1. Install the app on **two physical Android devices**.
-2. Grant all requested permissions (Location, Bluetooth, Nearby).
-3. Go to **Settings** on both phones.
-4. You should see **"Connected Peers: 1"** in the Mesh Debug Info panel.
-5. Tap **"Trigger Test Alert"** on Device A.
-6. Device B will receive the alert instantly!
-
+   
 ---
 
-## � Troubleshooting
 
-- **"Status: Error"**: Ensure Bluetooth and Location are ON.
-- **No Peers Found**: Toggle Airplane mode on/off to reset radios. Ensure devices are within 30 meters.
-- **Duplicate Alerts**: The system automatically filters duplicates within a time window. Wait 1 minute or trigger a fresh test alert.
-- **Map not loading**: Requires internet for first load (to cache tiles).
 
----
 
-## 🤝 Contribution
+## License
 
-We welcome contributions! Please open an issue or PR to help us build a more resilient world.
-
-**Team CodeBlaze** - St Joseph Engineering College
-*Saving lives through code.*
+This project is developed for educational and humanitarian purposes.
