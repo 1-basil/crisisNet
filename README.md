@@ -1,7 +1,9 @@
-# Project Name: CrisisNet – Real-Time Disaster Alert & Communication System  
-**Problem Statement ID:** CS04DS
-**Team Name:** CodeBlaze 
+# Project Name: CrisisNet – Real-Time Disaster Alert & Communication System
+**Problem Statement ID:** CS04DS  
+**Team Name:** CodeBlaze  
 **College Name:** St Joseph Engineering College
+
+
 ---
 
 ## Problem Statement
@@ -112,7 +114,11 @@ The system works as follows:
 ---
 
 
+## presentation(pptx)
+ [presentation](https://www.canva.com/design/DAG_6UUWjXs/nRSGs6jHM9kBZit6LQMA6w/view?utm_content=DAG_6UUWjXs&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h3fdf2dd26e)
 
+## Demo Video
+ [Demo Video](https://drive.google.com/file/d/1fBnm0ESRg4xifXaZTWQ7eq5YHOcjxtFs/view?usp=drive_link)
 
 ## License
 
