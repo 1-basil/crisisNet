@@ -1,125 +1,125 @@
-# Project Name: CrisisNet – Real-Time Disaster Alert & Communication System
-**Problem Statement ID:** CS04DS  
-**Team Name:** CodeBlaze  
-**College Name:** St Joseph Engineering College
+<img src="docs/icon.png" width="72" alt="">
 
+# CrisisNet
 
----
+Disaster alerts for the area around you, passed from phone to phone when the
+network is down. An Android app built with Flutter.
 
-## Problem Statement
+<p>
+  <img src="docs/screenshots/alerts.png" width="24%" alt="Alert list with a chart showing the distance and direction of each alert">
+  <img src="docs/screenshots/detail.png" width="24%" alt="A flood alert with five steps to take">
+  <img src="docs/screenshots/map.png" width="24%" alt="Map of the coast around Mangaluru with three alerts">
+  <img src="docs/screenshots/alerts-dark.png" width="24%" alt="Alert list in the dark theme">
+</p>
 
-During natural or man-made disasters such as floods, earthquakes, fires, or industrial accidents, timely and reliable communication is critical to save lives. Existing alert systems heavily depend on internet connectivity and centralized infrastructure, which often fail during disasters due to power outages or network breakdowns. Additionally, repeated alerts can cause panic, while missed alerts can result in severe loss of life and property.
+*Screenshots use sample data.*
 
-There is a need for a resilient, real-time disaster communication system that can disseminate verified alerts to authorities and the public, even in low or no-internet conditions, without overwhelming users with duplicate notifications.
+**[Download the latest release](https://github.com/1-basil/crisisNet/releases/latest)**
 
----
+> CrisisNet is a student project and not an official warning service. Always
+> follow your local authorities.
 
-## Proposed Solution
+## What it does
 
-CrisisNet is a hybrid disaster alert system that enables **real-time, location-based emergency communication** using both internet-dependent and offline technologies.
+- **Reads public hazard feeds.** Earthquakes from
+  [USGS](https://earthquake.usgs.gov/), and cyclones, floods, fires, volcanoes
+  and droughts from [GDACS](https://www.gdacs.org/). No account or key needed.
+- **Tells you how far and which way.** Every alert shows its distance and
+  bearing. The chart and the map ship with the app and need no connection.
+- **Sounds an alarm for what is close.** You choose the radius, from 25 to
+  1000 km.
+- **Passes alerts on without internet.** Phones running CrisisNet find each
+  other over Bluetooth and Wi-Fi and relay alerts up to five hops.
+- **Says what to do.** Each hazard has short safety steps stored on the phone.
+- **Lets authorities publish alerts**, if you connect your own Firebase project.
 
-The system works as follows:
-- Authorities publish verified disaster alerts through a secure admin interface.
-- Alerts are delivered to users via:
-  - Internet-based push notifications (Firebase Cloud Messaging).
-  - SMS for users with limited connectivity.
-  - Wi-Fi Direct and Bluetooth Mesh for peer-to-peer propagation when internet is unavailable.
-- A message de-duplication mechanism ensures each alert is received **only once per device**, preventing alert flooding.
-- Users within the affected geographic radius automatically receive alerts without manual subscription.
+## Limits worth knowing
 
----
+- Feeds are checked while the app is open. There is no background polling, so
+  with the app closed only Firebase push can reach you.
+- The mesh works between phones that both have CrisisNet open.
+- Mesh alerts are not signed. They are shown as "Not verified", because a
+  nearby phone could send anything.
+- The built-in map shows coasts, water and towns, not streets. "Open in maps"
+  on an alert hands over to your maps app.
+- Only Android is supported. The folders for other platforms are Flutter's
+  defaults.
 
-## Innovation & Creativity
+## Run it
 
-- **Offline Mesh Communication:** Uses Wi-Fi Direct and Bluetooth Mesh to propagate alerts device-to-device when the internet is down.
-- **Smart Alert De-duplication:** Each alert carries a unique hash ID to prevent repeated message delivery.
-- **Location-Aware Broadcasting:** Alerts are sent only to users within the affected region, reducing noise and panic.
-- **Authority Verification Layer:** Prevents misinformation by allowing alerts only from authenticated disaster management authorities.
-- **Scalable Architecture:** Supports thousands of concurrent users during emergencies.
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.38 or newer
+and JDK 17 or newer.
 
----
+```bash
+git clone https://github.com/1-basil/crisisNet.git
+cd crisisNet
+flutter run
+```
 
-## Technical Complexity & Stack
+That is all for the public feeds and the mesh.
 
-### Frontend
-- Flutter (Android)
-- Dart
+### Optional services
 
-### Backend
-- Firebase Firestore
-- Firebase Cloud Functions
+Copy `.env.example` to `.env`, fill in what you have, and run:
 
-### Communication
-- Wi-Fi Direct
-- Bluetooth Mesh Networking
-- Firebase Cloud Messaging (FCM)
-- SMS Gateway API
+```bash
+flutter run --dart-define-from-file=.env
+```
 
-### Other Tools & Technologies
-- OpenStreetMap(Geofencing & location filtering)
-- REST APIs
-- Git & GitHub
-- Android SDK
+These values end up inside the APK, where anyone can read them. Never put
+server credentials there.
 
----
+For Firebase, also:
 
-## Usability & Impact
+1. Add an Android app with the id `com.example.crisisnet` and put its
+   `google-services.json` in `android/app/`.
+2. Turn on email and password sign-in, and Firestore.
+3. Deploy the access rules with `firebase deploy --only firestore:rules`.
+   Without them, people could give themselves the authority role.
+4. To let someone publish alerts, set `role` to `authority` on their document
+   in `users`, in the Firebase console.
 
-### Target Users
-- General public in disaster-prone regions
-- Disaster management authorities
-- Emergency response teams
+### Release builds
 
-### User Interaction
-- Users install the app and grant location and communication permissions.
-- Alerts are received automatically without manual action.
-- Offline users receive alerts via nearby devices using mesh networking.
+Create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias`
+and `keyPassword`. Without it, release builds use the debug key.
 
-### Real-World Impact
-- Faster emergency response and evacuation.
-- Reduced dependency on internet infrastructure.
-- Minimized misinformation and alert fatigue.
-- Potential to save lives during large-scale disasters.
+```bash
+flutter build apk --release --split-per-abi
+```
 
----
+## How it fits together
 
-## Setup Instructions
+```
+USGS, GDACS, OpenWeather ─┐
+Firebase (optional) ──────┼─> AlertManager ─> saved on the phone ─> screens
+Nearby phones ────────────┘        │
+        ^                          ├─> alarm, if it is close to you
+        └──────────────────────────┘
+```
 
-### Prerequisites
-- Flutter SDK installed
-- Android Studio / VS Code
-- Firebase project configured
+| Folder | Contents |
+| --- | --- |
+| `lib/services` | Feeds, mesh, storage, notifications. `alert_rules.dart`, `feed_parsers.dart` and `mesh_router.dart` hold the logic and have no plugin code in them |
+| `lib/providers` | The state the screens read |
+| `lib/screens`, `lib/widgets`, `lib/theme` | The interface |
+| `test` | Unit and screen tests, with fixtures from the real feeds |
+| `tool` | Scripts that make the icons, the map data and the screenshots |
 
-### Steps to Run Locally
+```bash
+flutter analyze
+flutter test
+flutter test tool/screenshots.dart   # redraws docs/screenshots
+```
 
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/your-username/crisisnet.git
-   ```
+## About
 
-2. Navigate to the project directory:
-   ```bash
-   cd crisisnet
-   ```
+Made by Team CodeBlaze at St Joseph Engineering College for problem statement
+CS04DS.
+[Presentation](https://www.canva.com/design/DAG_6UUWjXs/nRSGs6jHM9kBZit6LQMA6w/view?utm_content=DAG_6UUWjXs&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h3fdf2dd26e),
+[demo video](https://drive.google.com/file/d/1fBnm0ESRg4xifXaZTWQ7eq5YHOcjxtFs/view?usp=drive_link)
+(both show version 1.0).
 
-3. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-
-4. Run the app:
-   ```bash
-   flutter run
-   
----
-
-
-## presentation(pptx)
- [presentation](https://www.canva.com/design/DAG_6UUWjXs/nRSGs6jHM9kBZit6LQMA6w/view?utm_content=DAG_6UUWjXs&utm_campaign=designshare&utm_medium=link2&utm_source=uniquelinks&utlId=h3fdf2dd26e)
-
-## Demo Video
- [Demo Video](https://drive.google.com/file/d/1fBnm0ESRg4xifXaZTWQ7eq5YHOcjxtFs/view?usp=drive_link)
-
-## License
-
-This project is developed for educational and humanitarian purposes.
+[MIT licence](LICENSE). Barlow is used under the
+[SIL Open Font License](assets/fonts/Barlow-OFL.txt). The map is made with
+[Natural Earth](https://www.naturalearthdata.com/).

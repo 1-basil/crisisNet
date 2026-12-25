@@ -1,384 +1,192 @@
 import 'dart:async';
 import 'dart:ui';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:vibration/vibration.dart';
+
 import '../models/alert_model.dart';
 
-/// Notification service for local and push notifications
+/// Sounds the alarm on this phone.
 class NotificationService {
-  static final NotificationService _instance = NotificationService._internal();
-  factory NotificationService() => _instance;
-  NotificationService._internal();
+  static const _icon = 'ic_stat_alert';
+  static const _siren = RawResourceAndroidNotificationSound('emergency_alert');
 
-  final FlutterLocalNotificationsPlugin _localNotifications =
-      FlutterLocalNotificationsPlugin();
-  final FirebaseMessaging _firebaseMessaging = FirebaseMessaging.instance;
-
-  // Stream for notification taps
-  final StreamController<String?> _notificationTapController =
-      StreamController<String?>.broadcast();
-
-  Stream<String?> get onNotificationTap => _notificationTapController.stream;
-
-  // Notification channels
-  static const String _criticalChannelId = 'critical_alerts';
-  static const String _highChannelId = 'high_alerts';
-  static const String _normalChannelId = 'other_alerts';
-
-  /// Initialize notification service
-  Future<void> initialize() async {
-    // Android initialization
-    const androidSettings = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
-
-    // iOS initialization
-    const iosSettings = DarwinInitializationSettings(
-      requestAlertPermission: true,
-      requestBadgePermission: true,
-      requestSoundPermission: true,
-      requestCriticalPermission: true,
-    );
-
-    const initSettings = InitializationSettings(
-      android: androidSettings,
-      iOS: iosSettings,
-    );
-
-    await _localNotifications.initialize(
-      initSettings,
-      onDidReceiveNotificationResponse: _onNotificationTap,
-    );
-
-    // Create notification channels
-    await _createNotificationChannels();
-
-    // Setup FCM handlers
-    _setupFcmHandlers();
-  }
-
-  // Custom sound for emergency alerts (from res/raw folder)
-  static const _emergencyAlertSound = RawResourceAndroidNotificationSound(
-    'emergency_alert',
+  static const _critical = AndroidNotificationChannel(
+    'critical_alerts',
+    'Critical alerts',
+    description: 'Immediate danger near you. Plays a siren.',
+    importance: Importance.max,
+    sound: _siren,
+    enableLights: true,
+    ledColor: Color(0xFFB3261E),
+    audioAttributesUsage: AudioAttributesUsage.alarm,
+  );
+  static const _high = AndroidNotificationChannel(
+    'high_alerts',
+    'Serious alerts',
+    description: 'Serious hazards near you. Plays a siren.',
+    importance: Importance.high,
+    sound: _siren,
+  );
+  static const _other = AndroidNotificationChannel(
+    'other_alerts',
+    'Other alerts',
+    description: 'Lesser hazards near you.',
   );
 
-  /// Create Android notification channels
-  Future<void> _createNotificationChannels() async {
-    final androidPlugin = _localNotifications
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
+  final _plugin = FlutterLocalNotificationsPlugin();
+  final _taps = StreamController<String>.broadcast();
+  final List<StreamSubscription<RemoteMessage>> _push = [];
 
-    if (androidPlugin != null) {
-      // Critical alerts channel (high importance, bypass DND, custom alarm sound)
-      await androidPlugin.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _criticalChannelId,
-          'Critical Alerts',
-          description: 'Critical disaster alerts requiring immediate attention',
-          importance: Importance.max,
-          playSound: true,
-          sound: _emergencyAlertSound,
-          enableVibration: true,
-          enableLights: true,
-          ledColor: Color.fromARGB(255, 255, 0, 0),
-        ),
-      );
+  /// The alert that launched the app, if a notification did.
+  String? launchAlertId;
 
-      // High alerts channel (custom alarm sound)
-      await androidPlugin.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _highChannelId,
-          'High Priority Alerts',
-          description: 'High priority disaster alerts',
-          importance: Importance.high,
-          playSound: true,
-          sound: _emergencyAlertSound,
-          enableVibration: true,
-        ),
-      );
+  /// Ids of alerts whose notification was tapped.
+  Stream<String> get taps => _taps.stream;
 
-      // Other alerts channel (default sound)
-      await androidPlugin.createNotificationChannel(
-        const AndroidNotificationChannel(
-          _normalChannelId,
-          'Other Alerts',
-          description: 'General disaster alerts and updates',
-          importance: Importance.defaultImportance,
+  AndroidFlutterLocalNotificationsPlugin? get _android =>
+      _plugin.resolvePlatformSpecificImplementation();
+
+  Future<void> initialize({required bool withPush}) async {
+    await _plugin.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings(_icon),
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
         ),
-      );
+        macOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestBadgePermission: false,
+          requestSoundPermission: false,
+        ),
+        linux: LinuxInitializationSettings(defaultActionName: 'Open'),
+      ),
+      onDidReceiveNotificationResponse: (r) => _tapped(r.payload),
+    );
+    for (final channel in const [_critical, _high, _other]) {
+      await _android?.createNotificationChannel(channel);
     }
-  }
-
-  /// Setup Firebase Cloud Messaging handlers
-  void _setupFcmHandlers() {
-    // Foreground messages
-    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
-      _handleFcmMessage(message);
-    });
-
-    // Background message tap
-    FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-      _notificationTapController.add(message.data['alertId']);
-    });
-
-    // Check if app was opened from terminated state
-    _firebaseMessaging.getInitialMessage().then((message) {
-      if (message != null) {
-        _notificationTapController.add(message.data['alertId']);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp ?? false) {
+        launchAlertId = launch!.notificationResponse?.payload;
       }
-    });
+    }
+    if (withPush) await _listenForPush();
   }
 
-  /// Handle FCM message in foreground
-  void _handleFcmMessage(RemoteMessage message) {
+  Future<void> _listenForPush() async {
+    _push.addAll([
+      FirebaseMessaging.onMessage.listen(_showPush),
+      FirebaseMessaging.onMessageOpenedApp.listen(
+        (m) => _tapped(m.data['alertId'] as String?),
+      ),
+    ]);
+    final first = await FirebaseMessaging.instance.getInitialMessage();
+    launchAlertId ??= first?.data['alertId'] as String?;
+  }
+
+  void _tapped(String? id) {
+    if (id != null && id.isNotEmpty) _taps.add(id);
+  }
+
+  void _showPush(RemoteMessage message) {
     final notification = message.notification;
     if (notification == null) return;
-
-    final severity = message.data['severity'] ?? 'info';
-    final alertId = message.data['alertId'];
-
-    showNotification(
-      id: alertId.hashCode,
+    final id = message.data['alertId'] as String?;
+    _show(
+      id: (id ?? message.messageId).hashCode,
       title: notification.title ?? 'Alert',
       body: notification.body ?? '',
-      severity: severity,
-      payload: alertId,
+      severity: message.data['severity'] as String? ?? 'info',
+      payload: id,
     );
   }
 
-  /// Show alert notification
-  Future<void> showAlertNotification(DisasterAlert alert) async {
-    await showNotification(
+  Future<void> showAlert(DisasterAlert alert, {String? distance}) async {
+    await _show(
       id: alert.id.hashCode,
-      title: _formatAlertTitle(alert),
-      body: alert.description,
+      title: alert.isTest ? alert.title : '${alert.title}${distance ?? ''}',
+      body: alert.isFromMesh
+          ? 'Passed on by a nearby phone, not verified. ${alert.description}'
+          : alert.description,
       severity: alert.severity,
       payload: alert.id,
     );
-
-    // Play alarm sound AND vibrate for critical alerts
-    if (alert.severity == 'critical') {
-      await _vibrateForCritical();
-    }
+    if (alert.severity == 'critical') await _vibrate();
   }
 
-  /// Show a notification
-  Future<void> showNotification({
+  Future<void> _show({
     required int id,
     required String title,
     required String body,
-    String severity = 'info',
+    required String severity,
     String? payload,
   }) async {
-    final channelId = _getChannelForSeverity(severity);
-
-    // Use custom sound for critical/high severity alerts
-    final useCustomSound = severity == 'critical' || severity == 'high';
-
-    final androidDetails = AndroidNotificationDetails(
-      channelId,
-      _getChannelName(channelId),
-      importance: _getImportance(severity),
-      priority: _getPriority(severity),
-      ticker: title,
-      icon: '@mipmap/ic_launcher',
-      color: _getNotificationColor(severity),
-      styleInformation: BigTextStyleInformation(body),
-      fullScreenIntent: severity == 'critical',
-      playSound: true,
-      sound: useCustomSound ? _emergencyAlertSound : null,
-      audioAttributesUsage: severity == 'critical'
-          ? AudioAttributesUsage.alarm
-          : AudioAttributesUsage.notification,
-    );
-
-    const iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: true,
-      interruptionLevel: InterruptionLevel.critical,
-    );
-
-    final details = NotificationDetails(
-      android: androidDetails,
-      iOS: iosDetails,
-    );
-
-    await _localNotifications.show(id, title, body, details, payload: payload);
-  }
-
-  /// Handle notification tap
-  void _onNotificationTap(NotificationResponse response) {
-    _notificationTapController.add(response.payload);
-  }
-
-  /// Vibrate pattern for critical alerts
-  Future<void> _vibrateForCritical() async {
-    final hasVibrator = await Vibration.hasVibrator();
-    if (hasVibrator) {
-      // Extended intense SOS pattern (6-7 seconds total)
-      // Pattern repeats multiple times for maximum attention
-      await Vibration.vibrate(
-        pattern: [
-          0, // Start immediately
-          // First SOS cycle
-          300, // Short burst (S)
-          150, // Pause
-          300, // Short burst (S)
-          150, // Pause
-          300, // Short burst (S)
-          300, // Longer pause
-          600, // Long burst (O)
-          200, // Pause
-          600, // Long burst (O)
-          200, // Pause
-          600, // Long burst (O)
-          300, // Longer pause
-          300, // Short burst (S)
-          150, // Pause
-          300, // Short burst (S)
-          150, // Pause
-          300, // Short burst (S)
-          400, // Pause before repeat
-          // Second SOS cycle
-          300, // Short burst (S)
-          150,
-          300,
-          150,
-          300,
-          300,
-          600, // Long burst (O)
-          200,
-          600,
-          200,
-          600,
-          300,
-          300, // Short burst (S)
-          150,
-          300,
-          150,
-          300,
-          400, // Pause before repeat
-          // Third SOS cycle
-          300, // Short burst (S)
-          150,
-          300,
-          150,
-          300,
-          300,
-          600, // Long burst (O)
-          200,
-          600,
-          200,
-          600,
-          300,
-          300, // Short burst (S)
-          150,
-          300,
-          150,
-          300,
-          400, // Pause before final burst
-          // Final attention-grabbing burst
-          800, // Very long final burst
-          200,
-          800,
-          200,
-          800,
-        ],
+    final (channel, priority) = switch (severity) {
+      'critical' => (_critical, Priority.max),
+      'high' => (_high, Priority.high),
+      _ => (_other, Priority.defaultPriority),
+    };
+    try {
+      await _plugin.show(
+        id,
+        title,
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            channel.id,
+            channel.name,
+            channelDescription: channel.description,
+            importance: channel.importance,
+            priority: priority,
+            icon: _icon,
+            sound: channel.sound,
+            audioAttributesUsage: channel.audioAttributesUsage,
+            category: AndroidNotificationCategory.alarm,
+            visibility: NotificationVisibility.public,
+            fullScreenIntent: severity == 'critical',
+            styleInformation: BigTextStyleInformation(body),
+          ),
+          iOS: DarwinNotificationDetails(
+            interruptionLevel: severity == 'critical'
+                ? InterruptionLevel.timeSensitive
+                : InterruptionLevel.active,
+          ),
+        ),
+        payload: payload,
       );
+    } catch (e) {
+      debugPrint('Notification not shown: $e');
     }
   }
 
-  String _formatAlertTitle(DisasterAlert alert) {
-    final emoji = _getSeverityEmoji(alert.severity);
-    return '$emoji ${alert.title}';
-  }
-
-  String _getSeverityEmoji(String severity) {
-    switch (severity.toLowerCase()) {
-      case 'critical':
-        return '🚨';
-      case 'high':
-        return '⚠️';
-      case 'medium':
-        return '🔶';
-      case 'low':
-        return '✅';
-      default:
-        return 'ℹ️';
+  /// SOS three times over, about ten seconds.
+  Future<void> _vibrate() async {
+    const s = [300, 150, 300, 150, 300, 300];
+    const o = [600, 200, 600, 200, 600, 300];
+    try {
+      if (await Vibration.hasVibrator()) {
+        await Vibration.vibrate(
+          pattern: [
+            0,
+            for (var i = 0; i < 3; i++) ...[...s, ...o, ...s],
+          ],
+        );
+      }
+    } catch (e) {
+      debugPrint('No vibration: $e');
     }
-  }
-
-  String _getChannelForSeverity(String severity) {
-    switch (severity.toLowerCase()) {
-      case 'critical':
-        return _criticalChannelId;
-      case 'high':
-        return _highChannelId;
-      default:
-        return _normalChannelId;
-    }
-  }
-
-  String _getChannelName(String channelId) {
-    switch (channelId) {
-      case _criticalChannelId:
-        return 'Critical Alerts';
-      case _highChannelId:
-        return 'High Priority Alerts';
-      default:
-        return 'Other Alerts';
-    }
-  }
-
-  Importance _getImportance(String severity) {
-    switch (severity.toLowerCase()) {
-      case 'critical':
-        return Importance.max;
-      case 'high':
-        return Importance.high;
-      default:
-        return Importance.defaultImportance;
-    }
-  }
-
-  Priority _getPriority(String severity) {
-    switch (severity.toLowerCase()) {
-      case 'critical':
-        return Priority.max;
-      case 'high':
-        return Priority.high;
-      default:
-        return Priority.defaultPriority;
-    }
-  }
-
-  Color _getNotificationColor(String severity) {
-    switch (severity.toLowerCase()) {
-      case 'critical':
-        return const Color(0xFFD32F2F);
-      case 'high':
-        return const Color(0xFFF57C00);
-      case 'medium':
-        return const Color(0xFFFBC02D);
-      default:
-        return const Color(0xFF1976D2);
-    }
-  }
-
-  /// Cancel a notification
-  Future<void> cancelNotification(int id) async {
-    await _localNotifications.cancel(id);
-  }
-
-  /// Cancel all notifications
-  Future<void> cancelAllNotifications() async {
-    await _localNotifications.cancelAll();
   }
 
   void dispose() {
-    _notificationTapController.close();
+    for (final sub in _push) {
+      sub.cancel();
+    }
+    _taps.close();
   }
 }

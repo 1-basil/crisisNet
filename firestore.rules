@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Deploy with:  firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isAuthority() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid))
+          .data.role in ['authority', 'admin'];
+    }
+
+    // Alerts are public, since they are warnings. Only authorities publish,
+    // and nobody edits one after the fact from the app.
+    match /alerts/{id} {
+      allow read: if true;
+      allow create: if isAuthority()
+        && request.resource.data.source == 'manual'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.severity in
+          ['info', 'low', 'medium', 'high', 'critical'];
+      allow update: if false;
+      allow delete: if isAuthority();
+    }
+
+    // People manage their own profile but never their own role. Grant the
+    // authority role in the Firebase console.
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'citizen';
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

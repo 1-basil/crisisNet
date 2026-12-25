@@ -1,434 +1,275 @@
 import 'dart:async';
-import 'package:flutter/foundation.dart';
+
 import '../models/alert_model.dart';
-import 'firebase_service.dart';
+import '../utils/format.dart';
+import '../utils/geo.dart';
+import 'alert_rules.dart';
 import 'disaster_source_service.dart';
-import 'mesh_network_service.dart';
-import 'sms_service.dart';
-import 'notification_service.dart';
-import 'location_service.dart';
+import 'firebase_service.dart';
 import 'local_storage_service.dart';
-import '../config/env_config.dart';
+import 'location_service.dart';
+import 'mesh_network_service.dart';
+import 'notification_service.dart';
 
-/// Central alert management service
-/// Coordinates all alert sources, delivery channels, and deduplication
+/// Brings alerts together from every route, keeps one copy of each, and
+/// decides which ones make a sound and which are passed on.
 class AlertManager {
-  static final AlertManager _instance = AlertManager._internal();
-  factory AlertManager() => _instance;
-  AlertManager._internal();
+  AlertManager({
+    required this.storage,
+    required this.sources,
+    required this.mesh,
+    required this.firebase,
+    required this.notifications,
+    required this.location,
+  });
 
-  // Services
-  final FirebaseService _firebaseService = FirebaseService();
-  final DisasterSourceService _disasterSource = DisasterSourceService();
-  final MeshNetworkService _meshNetwork = MeshNetworkService();
-  final SmsService _smsService = SmsService();
-  final NotificationService _notificationService = NotificationService();
-  final LocationService _locationService = LocationService();
-  final LocalStorageService _localStorage = LocalStorageService();
+  final LocalStorageService storage;
+  final DisasterSourceService sources;
+  final MeshNetworkService mesh;
+  final FirebaseService firebase;
+  final NotificationService notifications;
+  final LocationService location;
 
-  // State
-  bool _isInitialized = false;
-  final List<DisasterAlert> _activeAlerts = [];
-  final Set<String> _processedHashes = {};
+  final Map<String, DisasterAlert> _alerts = {};
+  final _changes = StreamController<void>.broadcast();
+  final List<StreamSubscription<Object?>> _subs = [];
 
-  // Stream controllers
-  final StreamController<List<DisasterAlert>> _alertsController =
-      StreamController<List<DisasterAlert>>.broadcast();
-  final StreamController<DisasterAlert> _newAlertController =
-      StreamController<DisasterAlert>.broadcast();
-  final StreamController<AlertManagerStatus> _statusController =
-      StreamController<AlertManagerStatus>.broadcast();
+  Stream<void> get changes => _changes.stream;
 
-  // Subscriptions
-  final List<StreamSubscription> _subscriptions = [];
+  /// Newest first.
+  List<DisasterAlert> get alerts =>
+      _alerts.values.toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
 
-  // Public streams
-  Stream<List<DisasterAlert>> get alertsStream => _alertsController.stream;
-  Stream<DisasterAlert> get newAlertStream => _newAlertController.stream;
-  Stream<AlertManagerStatus> get statusStream => _statusController.stream;
+  DisasterAlert? byId(String id) => _alerts[id];
 
-  // Public getters
-  List<DisasterAlert> get activeAlerts => List.unmodifiable(_activeAlerts);
-  int get unreadCount => _activeAlerts.where((a) => !a.isRead).length;
-  bool get isInitialized => _isInitialized;
-
-  /// Initialize all services
+  /// Loads what was saved and starts listening. Nothing here waits for the
+  /// network, so the saved alerts are on screen straight away.
   Future<void> initialize() async {
-    if (_isInitialized) return;
+    for (final alert in storage.alerts) {
+      _alerts[alert.id] = alert;
+    }
+    await removeExpired();
+    await storage.pruneDismissed();
+    for (final alert in _alerts.values) {
+      if (_isWorthCarrying(alert)) mesh.router.carry(alert);
+    }
+    _subs.addAll([
+      sources.alertStream.listen(ingest),
+      firebase.alertsStream.listen(ingest),
+      mesh.receivedAlerts.listen((alert) => ingest([alert])),
+      location.changes.listen((_) => _announceUnplaced()),
+    ]);
+    _changes.add(null);
+  }
 
-    try {
-      _updateStatus(AlertManagerStatus.initializing);
+  /// Alerts from the mesh are remembered apart, so dismissing an unverified
+  /// copy never hides the official one.
+  static String _dismissKey(DisasterAlert alert) =>
+      alert.isFromMesh ? 'mesh:${alert.contentHash}' : alert.contentHash;
 
-      // Initialize environment config
-      await EnvConfig.init();
+  Future<void> ingest(List<DisasterAlert> incoming) async {
+    final changed = <DisasterAlert>[];
+    final raised = <DisasterAlert>[];
 
-      // Initialize local storage first
-      await _localStorage.initialize();
-
-      // Load cached alerts
-      _loadCachedAlerts();
-
-      // Initialize Firebase
-      await _firebaseService.initialize();
-
-      // Initialize notifications
-      await _notificationService.initialize();
-
-      // Initialize location
-      await _locationService.initialize();
-
-      // Initialize mesh network if enabled
-      if (_localStorage.meshNetworkEnabled) {
-        await _meshNetwork.initialize();
+    for (final alert in incoming) {
+      if (alert.isExpired) continue;
+      final existing = _alerts[alert.id];
+      if (existing == null &&
+          (storage.wasDismissed(_dismissKey(alert)) || _isDuplicate(alert))) {
+        continue;
       }
-
-      // Setup listeners
-      _setupListeners();
-
-      _isInitialized = true;
-      _updateStatus(AlertManagerStatus.ready);
-    } catch (e) {
-      debugPrint('AlertManager initialization failed: $e');
-      _updateStatus(AlertManagerStatus.error);
-      rethrow;
+      final result = mergeAlert(existing, alert);
+      if (result == MergeResult.ignore) continue;
+      final merged = result == MergeResult.update
+          ? alert.copyWith(isRead: existing!.isRead)
+          : alert;
+      _alerts[merged.id] = merged;
+      changed.add(merged);
+      if (result == MergeResult.raise) raised.add(merged);
     }
+    if (changed.isEmpty) return;
+
+    _changes.add(null);
+    await storage.saveAlerts(changed);
+
+    await _announce(raised);
   }
 
-  /// Start all alert sources
-  Future<void> startMonitoring() async {
-    if (!_isInitialized) {
-      await initialize();
-    }
+  /// Alerts that came in before the phone knew where it was. Once it does,
+  /// the close ones still have to sound.
+  final Set<String> _unplaced = {};
 
-    // Start Firebase listener
-    _firebaseService.startAlertsListener(
-      userLat: _locationService.latitude,
-      userLng: _locationService.longitude,
-      radiusKm: _localStorage.alertRadius,
-    );
-
-    // Start disaster source polling
-    _disasterSource.startPolling();
-
-    // Start mesh network
-    if (_localStorage.meshNetworkEnabled) {
-      await _meshNetwork.start();
-    }
-
-    // Start location updates
-    _locationService.startPositionUpdates();
-
-    _updateStatus(AlertManagerStatus.monitoring);
+  Future<void> _announceUnplaced() async {
+    if (location.latitude == null || _unplaced.isEmpty) return;
+    final waiting = [
+      for (final id in _unplaced)
+        if (_alerts[id] case final alert? when !alert.isRead) alert,
+    ];
+    _unplaced.clear();
+    await _announce(waiting);
   }
 
-  /// Stop monitoring
-  Future<void> stopMonitoring() async {
-    _disasterSource.stopPolling();
-    await _meshNetwork.stop();
-    _locationService.stopPositionUpdates();
-    _updateStatus(AlertManagerStatus.ready);
-  }
-
-  /// Setup stream listeners
-  void _setupListeners() {
-    // Firebase alerts
-    _subscriptions.add(
-      _firebaseService.alertsStream.listen((alerts) {
-        for (final alert in alerts) {
-          _processAlert(alert, source: 'firebase');
+  Future<void> _announce(List<DisasterAlert> raised) async {
+    // Loudest last, so its sound is the one that stays.
+    raised.sort((a, b) => a.severityRank.compareTo(b.severityRank));
+    for (final alert in raised) {
+      if (_shouldNotify(alert)) {
+        if (storage.notificationsEnabled) {
+          await notifications.showAlert(alert, distance: _distanceText(alert));
         }
-      }),
-    );
-
-    // Disaster source alerts
-    _subscriptions.add(
-      _disasterSource.alertStream.listen((alert) {
-        _processAlert(alert, source: 'disaster_source');
-      }),
-    );
-
-    // Mesh network alerts
-    _subscriptions.add(
-      _meshNetwork.receivedAlerts.listen((alert) {
-        _processAlert(alert, source: 'mesh');
-      }),
-    );
-
-    // Notification taps
-    _subscriptions.add(
-      _notificationService.onNotificationTap.listen((alertId) {
-        if (alertId != null) {
-          markAsRead(alertId);
-        }
-      }),
-    );
-
-    // Location updates
-    _subscriptions.add(
-      _locationService.positionStream.listen((position) {
-        // Update Firebase with new location
-        if (_firebaseService.isAuthenticated) {
-          _firebaseService.updateUserLocation(
-            _firebaseService.currentUser!.uid,
-            position.latitude,
-            position.longitude,
-          );
-        }
-      }),
-    );
-  }
-
-  /// Load cached alerts from local storage
-  void _loadCachedAlerts() {
-    final cached = _localStorage.getRecentAlerts(limit: 100);
-    for (final alert in cached) {
-      if (!_processedHashes.contains(alert.contentHash)) {
-        _activeAlerts.add(alert);
-        _processedHashes.add(alert.contentHash);
+      } else if (location.latitude == null) {
+        _unplaced.add(alert.id);
+      }
+      // Mesh alerts are relayed by the mesh itself.
+      if (!alert.isFromMesh && _isWorthCarrying(alert)) {
+        await mesh.broadcast(alert);
       }
     }
-    _sortAndEmitAlerts();
   }
 
-  /// Process an incoming alert
-  Future<void> _processAlert(
-    DisasterAlert alert, {
-    required String source,
-  }) async {
-    // Check for duplicates
-    if (_isDuplicate(alert)) {
-      debugPrint('Duplicate alert ignored: ${alert.contentHash}');
-      return;
-    }
+  bool _isDuplicate(DisasterAlert alert) => _alerts.values.any(
+    (known) =>
+        !known.isFromMesh &&
+        isSameEarthquake(known, alert) &&
+        alert.severityRank <= known.severityRank,
+  );
 
-    // Check if alert is expired
-    if (alert.isExpired) {
-      debugPrint('Expired alert ignored: ${alert.id}');
-      return;
-    }
+  bool _shouldNotify(DisasterAlert alert) => shouldNotify(
+    alert,
+    latitude: location.latitude,
+    longitude: location.longitude,
+    watchRadiusKm: storage.alertRadiusKm,
+  );
 
-    // Check location relevance (skip for mesh alerts - they come from nearby devices)
-    if (source != 'mesh' && _locationService.currentPosition != null) {
-      if (!alert.isRelevantTo(
-        _locationService.latitude!,
-        _locationService.longitude!,
-      )) {
-        debugPrint('Alert not relevant to user location: ${alert.id}');
-        return;
-      }
-    }
-
-    // Log mesh alert reception
-    if (source == 'mesh') {
-      debugPrint('📥 MESH ALERT RECEIVED: ${alert.title}');
-    }
-
-    // Mark as processed
-    _processedHashes.add(alert.contentHash);
-    await _localStorage.markHashAsSeen(alert.contentHash);
-
-    // Add to active alerts
-    _activeAlerts.add(alert);
-    _sortAndEmitAlerts();
-
-    // Save to local storage
-    await _localStorage.saveAlert(alert);
-
-    // Emit new alert event
-    _newAlertController.add(alert);
-
-    // Show notification
-    if (_localStorage.notificationsEnabled) {
-      await _notificationService.showAlertNotification(alert);
-    }
-
-    // Forward via mesh network (relay to other peers)
-    if (_localStorage.meshNetworkEnabled && source != 'mesh') {
-      await _meshNetwork.broadcastAlert(alert);
-    }
-
-    // Upload to Firebase if from external source
-    if (_firebaseService.isAuthenticated && source == 'disaster_source') {
-      await _firebaseService.createAlert(alert);
-    }
-
-    debugPrint('Alert processed: ${alert.title} from $source');
+  /// Phones around us need what matters here, not every event on earth.
+  bool _isWorthCarrying(DisasterAlert alert) {
+    if (alert.isTest) return false;
+    if (alert.isFromMesh || alert.source == AlertSources.manual) return true;
+    final lat = location.latitude, lng = location.longitude;
+    if (lat == null || lng == null) return alert.severity == 'critical';
+    return alert.isNear(lat, lng, storage.alertRadiusKm);
   }
 
-  /// Check if alert is a duplicate
-  bool _isDuplicate(DisasterAlert alert) {
-    if (_processedHashes.contains(alert.contentHash)) {
-      return true;
-    }
-    if (_localStorage.hasSeenHash(alert.contentHash)) {
-      return true;
-    }
-    return false;
+  String? _distanceText(DisasterAlert alert) {
+    final lat = location.latitude, lng = location.longitude;
+    if (lat == null || lng == null) return null;
+    final km = alert.distanceFrom(lat, lng);
+    if (km < 1) return null;
+    final point = compassPoint(alert.bearingFrom(lat, lng));
+    return ' (${formatKm(km)} $point of you)';
   }
 
-  /// Sort alerts by timestamp and emit
-  void _sortAndEmitAlerts() {
-    _activeAlerts.sort((a, b) => b.timestamp.compareTo(a.timestamp));
-    _alertsController.add(List.from(_activeAlerts));
+  /// Publishes an alert from a signed-in authority. Throws if the server
+  /// refuses it, in which case nothing is shown or passed on.
+  Future<void> publish(DisasterAlert alert) async {
+    await firebase.publishAlert(alert);
+    await ingest([alert]);
   }
 
-  /// Create manual alert (authorities only)
-  Future<DisasterAlert> createManualAlert({
-    required String title,
-    required String description,
-    required String severity,
-    required String alertType,
-    required double latitude,
-    required double longitude,
-    double radiusKm = 50,
-    String? instructions,
-    DateTime? expiresAt,
-  }) async {
-    final alert = DisasterAlert(
-      title: title,
-      description: description,
-      severity: severity,
-      alertType: alertType,
-      source: 'manual',
-      latitude: latitude,
-      longitude: longitude,
-      radiusKm: radiusKm,
-      instructions: instructions,
-      expiresAt: expiresAt,
-    );
-
-    // Save to Firebase
-    if (_firebaseService.isAuthenticated) {
-      await _firebaseService.createAlert(alert);
-    }
-
-    // Process locally
-    await _processAlert(alert, source: 'manual');
-
-    return alert;
-  }
-
-  /// Trigger test alert
-  Future<DisasterAlert> triggerTestAlert() async {
-    return await createManualAlert(
-      title: 'Test Alert - Please Ignore',
+  /// Sounds a drill on this phone. It is never uploaded or relayed.
+  Future<void> soundTestAlert() {
+    // Drop the previous drill so this one counts as new and sounds again.
+    _alerts.remove(AlertSources.test);
+    final drill = DisasterAlert(
+      id: AlertSources.test,
+      title: 'Test alert',
       description:
-          'This is a test of the emergency alert system. '
-          'No action is required. This is only a test.',
-      severity: 'critical', // Use critical to play emergency alert sound
+          'This is a drill on your phone only. Nobody else received it. '
+          'A real critical alert sounds and looks like this.',
+      severity: 'critical',
       alertType: 'other',
-      latitude: _locationService.latitude ?? 0,
-      longitude: _locationService.longitude ?? 0,
-      radiusKm: 10,
-      expiresAt: DateTime.now().add(const Duration(minutes: 5)),
+      source: AlertSources.test,
+      latitude: location.latitude ?? 0,
+      longitude: location.longitude ?? 0,
+      radiusKm: 1,
+      expiresAt: DateTime.now().add(const Duration(minutes: 10)),
     );
+    return ingest([drill]);
   }
 
-  /// Send SMS alert to specific users
-  Future<List<SmsResult>> sendSmsAlert(
-    DisasterAlert alert,
-    List<String> phoneNumbers,
-  ) async {
-    return await _smsService.sendBulkAlertSms(
-      alert: alert,
-      phoneNumbers: phoneNumbers,
-    );
-  }
+  /// Sends a harmless message to connected phones, to check the mesh works.
+  /// It goes one hop and is not kept. Returns how many phones it reached.
+  Future<int> sendMeshTest() => mesh.sendOnce(
+    DisasterAlert(
+      title: 'Mesh test from a nearby phone',
+      description:
+          'If you can read this, your phones can pass alerts to each other '
+          'without a network. No action needed.',
+      severity: 'info',
+      alertType: 'other',
+      source: AlertSources.meshTest,
+      latitude: coarse(location.latitude ?? 0),
+      longitude: coarse(location.longitude ?? 0),
+      radiusKm: 1,
+      expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+    ),
+  );
 
-  /// Mark alert as read
-  Future<void> markAsRead(String alertId) async {
-    final index = _activeAlerts.indexWhere((a) => a.id == alertId);
-    if (index != -1) {
-      _activeAlerts[index] = _activeAlerts[index].copyWith(isRead: true);
-      await _localStorage.markAlertAsRead(alertId);
-
-      if (_firebaseService.isAuthenticated) {
-        await _firebaseService.markAlertAsRead(alertId);
-      }
-
-      _sortAndEmitAlerts();
+  Future<void> markRead(Iterable<String> ids) async {
+    final updated = [
+      for (final id in ids)
+        if (_alerts[id] case final alert? when !alert.isRead)
+          alert.copyWith(isRead: true),
+    ];
+    if (updated.isEmpty) return;
+    for (final alert in updated) {
+      _alerts[alert.id] = alert;
     }
+    _changes.add(null);
+    await storage.saveAlerts(updated);
   }
 
-  /// Mark all alerts as read
-  Future<void> markAllAsRead() async {
-    for (int i = 0; i < _activeAlerts.length; i++) {
-      if (!_activeAlerts[i].isRead) {
-        _activeAlerts[i] = _activeAlerts[i].copyWith(isRead: true);
-        await _localStorage.markAlertAsRead(_activeAlerts[i].id);
-      }
+  Future<void> dismiss(Iterable<DisasterAlert> dismissed) async {
+    final list = dismissed.toList();
+    for (final alert in list) {
+      _alerts.remove(alert.id);
     }
-    _sortAndEmitAlerts();
+    _changes.add(null);
+    await storage.markDismissed(list.map(_dismissKey));
+    await storage.deleteAlerts(list.map((a) => a.id));
   }
 
-  /// Delete alert
-  Future<void> deleteAlert(String alertId) async {
-    _activeAlerts.removeWhere((a) => a.id == alertId);
-    await _localStorage.deleteAlert(alertId);
-    _sortAndEmitAlerts();
+  Future<void> restore(DisasterAlert alert) async {
+    _alerts[alert.id] = alert;
+    _changes.add(null);
+    await storage.undoDismissed(_dismissKey(alert));
+    await storage.saveAlerts([alert]);
   }
 
-  /// Clean up old data
-  Future<void> cleanup() async {
-    await _localStorage.deleteExpiredAlerts();
-    await _localStorage.deleteOldAlerts();
-    await _localStorage.cleanOldHashes();
-
-    // Remove expired from active list
-    _activeAlerts.removeWhere((a) => a.isExpired);
-    _sortAndEmitAlerts();
-  }
-
-  /// Update enabled sources
-  void updateSourceSettings(Map<String, bool> settings) {
-    _disasterSource.updateEnabledSources(settings);
-  }
-
-  /// Update status
-  void _updateStatus(AlertManagerStatus status) {
-    _statusController.add(status);
-  }
-
-  /// Get alert by ID
-  DisasterAlert? getAlert(String id) {
-    try {
-      return _activeAlerts.firstWhere((a) => a.id == id);
-    } catch (e) {
-      return _localStorage.getAlert(id);
+  Future<void> removeExpired() async {
+    final cutoff = DateTime.now().subtract(const Duration(days: 30));
+    final expired = _alerts.values
+        .where(
+          (a) =>
+              a.isExpired ||
+              (a.expiresAt == null && a.timestamp.isBefore(cutoff)) ||
+              _isLegacyCopy(a),
+        )
+        .toList();
+    if (expired.isEmpty) return;
+    for (final alert in expired) {
+      _alerts.remove(alert.id);
+      mesh.router.forget(alert.contentHash);
     }
+    if (!_changes.isClosed) _changes.add(null);
+    await storage.deleteAlerts(expired.map((a) => a.id));
   }
 
-  /// Get alerts by severity
-  List<DisasterAlert> getAlertsBySeverity(String severity) {
-    return _activeAlerts.where((a) => a.severity == severity).toList();
-  }
+  /// Version 1.0 saved a new copy of every feed entry on every poll, under
+  /// random ids.
+  static bool _isLegacyCopy(DisasterAlert a) =>
+      const {
+        AlertSources.usgs,
+        AlertSources.gdacs,
+        AlertSources.openWeather,
+      }.contains(a.source) &&
+      !a.id.startsWith('${a.source}-');
 
-  /// Get alerts by type
-  List<DisasterAlert> getAlertsByType(String type) {
-    return _activeAlerts.where((a) => a.alertType == type).toList();
-  }
-
-  /// Dispose resources
   void dispose() {
-    for (final sub in _subscriptions) {
+    for (final sub in _subs) {
       sub.cancel();
     }
-    _subscriptions.clear();
-    _alertsController.close();
-    _newAlertController.close();
-    _statusController.close();
-    _disasterSource.dispose();
-    _meshNetwork.dispose();
-    _notificationService.dispose();
-    _locationService.dispose();
+    _changes.close();
   }
-}
-
-/// Alert manager status
-enum AlertManagerStatus {
-  uninitialized,
-  initializing,
-  ready,
-  monitoring,
-  error,
 }
