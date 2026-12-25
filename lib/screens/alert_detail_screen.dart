@@ -42,9 +42,21 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
         ? guidanceFor(alert.alertType)
         : parseSteps(alert.instructions!);
 
+    final dark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       body: Column(
         children: [
+          // Stays put, so that nothing scrolls under the clock.
+          AnnotatedRegion<SystemUiOverlayStyle>(
+            value: dark
+                ? SystemUiOverlayStyle.dark
+                : SystemUiOverlayStyle.light,
+            child: Container(
+              height: MediaQuery.paddingOf(context).top,
+              color: context.colors.severity(alert.severity),
+            ),
+          ),
           Expanded(
             child: ListView(
               padding: EdgeInsets.zero,
@@ -101,13 +113,11 @@ class _Banner extends StatelessWidget {
     final bearing = located
         ? alert.bearingFrom(app.latitude!, app.longitude!)
         : null;
-    final dark = Theme.of(context).brightness == Brightness.dark;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: dark ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-      child: Container(
-        color: c.severity(alert.severity),
-        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+    return ColoredBox(
+      color: c.severity(alert.severity),
+      child: SizedBox(
+        width: double.infinity,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

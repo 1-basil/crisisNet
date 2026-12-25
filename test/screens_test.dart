@@ -154,6 +154,16 @@ void main() {
     expect(app.alerts.first.isRead, isTrue);
   });
 
+  testWidgets('alert text never scrolls under the status bar', (tester) async {
+    phone(tester);
+    tester.view.padding = const FakeViewPadding(top: 64);
+    final app = FakeApp(alerts: sampleAlerts());
+    await openScreen(tester, app, AlertDetailScreen(alert: app.alerts.first));
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(find.byType(ListView)).dy, 32);
+  });
+
   testWidgets('a relayed alert says it is not verified', (tester) async {
     phone(tester);
     final app = FakeApp(alerts: sampleAlerts());
