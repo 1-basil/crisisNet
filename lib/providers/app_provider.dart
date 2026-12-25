@@ -1,401 +1,355 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../models/alert_model.dart';
 import '../models/user_model.dart';
 import '../services/alert_manager.dart';
-import '../services/firebase_service.dart';
-import '../services/mesh_network_service.dart';
-import '../services/location_service.dart';
-import '../services/local_storage_service.dart';
 import '../services/connectivity_service.dart';
+import '../services/disaster_source_service.dart';
+import '../services/firebase_service.dart';
+import '../services/local_storage_service.dart';
+import '../services/location_service.dart';
+import '../services/mesh_network_service.dart';
+import '../services/notification_service.dart';
+import '../services/permission_service.dart';
 
-/// Main application state provider
+enum AlertScope { nearby, worldwide }
+
+enum AlertFilter { all, critical, high, unread }
+
+/// Everything the screens show and every action they offer.
 class AppProvider extends ChangeNotifier {
-  final AlertManager _alertManager = AlertManager();
-  final FirebaseService _firebaseService = FirebaseService();
-  final MeshNetworkService _meshNetwork = MeshNetworkService();
-  final LocationService _locationService = LocationService();
-  final LocalStorageService _localStorage = LocalStorageService();
-  final ConnectivityService _connectivityService = ConnectivityService();
+  AppProvider() {
+    _location = LocationService(_storage);
+    _manager = AlertManager(
+      storage: _storage,
+      sources: _sources,
+      mesh: _mesh,
+      firebase: _firebase,
+      notifications: _notifications,
+      location: _location,
+    );
+  }
 
-  // State
-  bool _isInitialized = false;
-  bool _isLoading = true;
-  String? _error;
-  List<DisasterAlert> _alerts = [];
-  AppUser? _currentUser;
-  AlertManagerStatus _status = AlertManagerStatus.uninitialized;
-  MeshNetworkStatus _meshStatus = MeshNetworkStatus.uninitialized;
-  int _meshPeerCount = 0;
-  String? _currentAddress;
+  final _storage = LocalStorageService();
+  final _sources = DisasterSourceService();
+  final _mesh = MeshNetworkService();
+  final _firebase = FirebaseService();
+  final _notifications = NotificationService();
+  final _connectivity = ConnectivityService();
+  final _permissions = PermissionService();
+  late final LocationService _location;
+  late final AlertManager _manager;
+
+  final List<StreamSubscription<Object?>> _subs = [];
+  final _openRequests = StreamController<DisasterAlert>.broadcast();
+  Timer? _clock;
+
+  bool _isReady = false;
   bool _isOnline = true;
+  bool _isRefreshing = false;
+  bool _disposed = false;
+  AppUser? _user;
+  AlertScope? _scope;
+  AlertFilter _filter = AlertFilter.all;
+  LocationAccess _locationAccess = LocationAccess.denied;
+  DateTime? _lastAreaShare;
 
-  // Filter & sort state
-  String? _severityFilter;
-  String? _typeFilter;
-  bool _showUnreadOnly = false;
-  final Map<String, bool> _sourceSettings = {
-    'usgs': true,
-    'gdacs': true,
-    'openweather': true,
-    'manual': true,
-    'mesh': true,
-  };
+  // ------------------------------------------------------------- Start-up
 
-  // Getters
-  bool get isInitialized => _isInitialized;
-  bool get isLoading => _isLoading;
-  String? get error => _error;
-  List<DisasterAlert> get alerts => _filteredAlerts;
-  List<DisasterAlert> get allAlerts => _alerts;
-  AppUser? get currentUser => _currentUser;
-  AlertManagerStatus get status => _status;
-  MeshNetworkStatus get meshStatus => _meshStatus;
-  int get meshPeerCount => _meshPeerCount;
-  String? get currentAddress => _currentAddress;
-  bool get isAuthenticated => _firebaseService.isAuthenticated;
-  bool get isAuthority => _currentUser?.isAuthority ?? false;
-  double? get userLatitude => _locationService.latitude;
-  double? get userLongitude => _locationService.longitude;
-  bool get isOnline => _isOnline;
-
-  int get unreadCount => _alerts.where((a) => !a.isRead).length;
-  int get criticalCount =>
-      _alerts.where((a) => a.severity == 'critical').length;
-
-  // Filtered alerts based on current filters
-  List<DisasterAlert> get _filteredAlerts {
-    var filtered = _alerts;
-
-    if (_showUnreadOnly) {
-      filtered = filtered.where((a) => !a.isRead).toList();
-    }
-    if (_severityFilter != null) {
-      filtered = filtered.where((a) => a.severity == _severityFilter).toList();
-    }
-    if (_typeFilter != null) {
-      filtered = filtered.where((a) => a.alertType == _typeFilter).toList();
-    }
-
-    return filtered;
-  }
-
-  /// Initialize the application
+  /// Gets saved alerts on screen, then connects everything else.
   Future<void> initialize() async {
-    if (_isInitialized) return;
-
-    _isLoading = true;
-    _error = null;
+    if (_isReady) return;
+    await _storage.initialize();
+    _location.loadLastPosition();
+    _sources.enabled = _sources.enabled.difference(_storage.disabledSources);
+    _listen();
+    await _manager.initialize();
+    _isReady = true;
     notifyListeners();
-
-    try {
-      // Initialize connectivity service
-      await _connectivityService.initialize();
-
-      // Initialize alert manager (handles all services)
-      await _alertManager.initialize();
-
-      // Setup listeners
-      _setupListeners();
-
-      _isInitialized = true;
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _error = e.toString();
-      _isLoading = false;
-      notifyListeners();
-    }
+    if (setupDone) await startMonitoring();
   }
 
-  /// Setup stream listeners
-  void _setupListeners() {
-    // Alerts stream
-    _alertManager.alertsStream.listen((alerts) {
-      _alerts = alerts;
-      notifyListeners();
-    });
-
-    // Status stream
-    _alertManager.statusStream.listen((status) {
-      _status = status;
-      notifyListeners();
-    });
-
-    // User stream
-    _firebaseService.userStream.listen((user) {
-      _currentUser = user;
-      notifyListeners();
-    });
-
-    // Mesh status stream
-    _meshNetwork.statusStream.listen((status) {
-      _meshStatus = status;
-      notifyListeners();
-    });
-
-    // Mesh peer count stream
-    _meshNetwork.peerCountStream.listen((count) {
-      _meshPeerCount = count;
-      notifyListeners();
-    });
-
-    // Address stream
-    _locationService.addressStream.listen((address) {
-      _currentAddress = address;
-      notifyListeners();
-    });
-
-    // Connectivity stream
-    _connectivityService.connectivityStream.listen((isOnline) {
-      _isOnline = isOnline;
-      notifyListeners();
-    });
+  void _listen() {
+    _subs.addAll([
+      _manager.changes.listen((_) => notifyListeners()),
+      _mesh.changes.listen((_) => notifyListeners()),
+      _location.changes.listen((_) => _onLocation()),
+      _firebase.userStream.listen((user) {
+        _user = user;
+        notifyListeners();
+      }),
+      _notifications.taps.listen(_open),
+      _connectivity.changes.listen((online) {
+        final cameBack = online && !_isOnline;
+        _isOnline = online;
+        notifyListeners();
+        if (cameBack) refresh();
+      }),
+    ]);
   }
 
-  /// Start monitoring for alerts
+  bool _monitoring = false;
+
   Future<void> startMonitoring() async {
-    await _alertManager.startMonitoring();
-  }
+    if (_monitoring) return;
+    _monitoring = true;
 
-  /// Stop monitoring
-  Future<void> stopMonitoring() async {
-    await _alertManager.stopMonitoring();
-  }
-
-  // ============ Authentication ============
-
-  /// Sign in
-  Future<void> signIn(String email, String password) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
-
+    _isOnline = await _connectivity.isOnline();
+    await _firebase.initialize();
     try {
-      await _firebaseService.signInWithEmail(email, password);
-      await _firebaseService.getFcmToken();
-      _isLoading = false;
-      notifyListeners();
+      await _notifications.initialize(withPush: _firebase.isAvailable);
     } catch (e) {
-      _error = _parseAuthError(e.toString());
-      _isLoading = false;
+      debugPrint('Notifications unavailable: $e');
+    }
+    final launchId = _notifications.launchAlertId;
+    if (launchId != null) _open(launchId);
+
+    _firebase.startAlertsListener();
+    _syncSourcePosition();
+    _sources.startPolling();
+    if (meshEnabled) unawaited(_mesh.start());
+    unawaited(_startLocation());
+
+    // Keeps "5 min ago" honest and clears alerts as they end.
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      _manager.removeExpired();
       notifyListeners();
-      rethrow;
+    });
+    notifyListeners();
+  }
+
+  void _open(String id) {
+    final alert = _manager.byId(id);
+    if (alert != null) _openRequests.add(alert);
+  }
+
+  Future<void> _startLocation() async {
+    _locationAccess = await _location.checkAccess();
+    if (!_disposed) notifyListeners();
+    await _location.start();
+  }
+
+  void _syncSourcePosition() {
+    _sources
+      ..latitude = latitude
+      ..longitude = longitude;
+  }
+
+  void _onLocation() {
+    _syncSourcePosition();
+    notifyListeners();
+    final last = _lastAreaShare;
+    if (last == null ||
+        DateTime.now().difference(last) > const Duration(minutes: 15)) {
+      _lastAreaShare = DateTime.now();
+      _firebase.updateArea(latitude!, longitude!);
     }
   }
 
-  /// Register
-  Future<void> register(
-    String email,
-    String password,
-    String displayName,
-  ) async {
-    _isLoading = true;
-    _error = null;
-    notifyListeners();
+  // ---------------------------------------------------------------- State
 
-    try {
-      await _firebaseService.registerWithEmail(email, password, displayName);
-      await _firebaseService.getFcmToken();
-      _isLoading = false;
-      notifyListeners();
-    } catch (e) {
-      _error = _parseAuthError(e.toString());
-      _isLoading = false;
-      notifyListeners();
-      rethrow;
+  bool get isReady => _isReady;
+  bool get setupDone => _storage.setupDone;
+  bool get isOnline => _isOnline;
+  bool get isRefreshing => _isRefreshing;
+
+  /// Alerts the app should open because a notification was tapped.
+  Stream<DisasterAlert> get openRequests => _openRequests.stream;
+
+  double? get latitude => _location.latitude;
+  double? get longitude => _location.longitude;
+  bool get hasLocation => latitude != null && longitude != null;
+  String? get placeName => _location.place;
+  LocationAccess get locationAccess => _locationAccess;
+
+  MeshStatus get meshStatus => _mesh.status;
+  int get meshPeerCount => _mesh.peerCount;
+  String? get meshProblem => _mesh.problem;
+
+  AppUser? get user => _user;
+  bool get isAuthority => _user?.isAuthority ?? false;
+  bool get accountsAvailable => _firebase.isAvailable;
+
+  bool get notificationsEnabled => _storage.notificationsEnabled;
+  bool get meshEnabled => _storage.meshEnabled;
+  double get alertRadiusKm => _storage.alertRadiusKm;
+
+  bool get hasWeatherKey => _sources.hasWeatherKey;
+  bool isSourceEnabled(String source) => _sources.enabled.contains(source);
+  FeedStatus feedStatus(String source) => _sources.statusOf(source);
+
+  /// When any public feed was last read.
+  DateTime? get lastChecked {
+    final times = [
+      for (final s in _sources.enabled) ?feedStatus(s).lastSuccess,
+    ];
+    return times.isEmpty ? null : times.reduce((a, b) => a.isAfter(b) ? a : b);
+  }
+
+  // --------------------------------------------------------------- Alerts
+
+  /// Every current alert from the sources that are switched on, newest first.
+  List<DisasterAlert> get allAlerts => [
+    for (final alert in _manager.alerts)
+      if (!_storage.disabledSources.contains(alert.source)) alert,
+  ];
+
+  bool isNearby(DisasterAlert alert) =>
+      alert.isTest ||
+      (hasLocation && alert.isNear(latitude!, longitude!, alertRadiusKm));
+
+  /// The most serious first, then the closest.
+  List<DisasterAlert> get nearbyAlerts {
+    final list = allAlerts.where(isNearby).toList();
+    if (!hasLocation) return list;
+    double distance(DisasterAlert a) => a.distanceFrom(latitude!, longitude!);
+    return list..sort((a, b) {
+      final bySeverity = b.severityRank.compareTo(a.severityRank);
+      return bySeverity != 0 ? bySeverity : distance(a).compareTo(distance(b));
+    });
+  }
+
+  AlertScope get scope =>
+      _scope ?? (hasLocation ? AlertScope.nearby : AlertScope.worldwide);
+  AlertFilter get filter => _filter;
+
+  /// What the feed lists right now.
+  List<DisasterAlert> get visibleAlerts {
+    final base = scope == AlertScope.nearby ? nearbyAlerts : allAlerts;
+    return switch (_filter) {
+      AlertFilter.all => base,
+      AlertFilter.critical =>
+        base.where((a) => a.severity == 'critical').toList(),
+      AlertFilter.high => base.where((a) => a.severity == 'high').toList(),
+      AlertFilter.unread => base.where((a) => !a.isRead).toList(),
+    };
+  }
+
+  int get unreadNearbyCount => nearbyAlerts.where((a) => !a.isRead).length;
+
+  void setScope(AlertScope scope) {
+    _scope = scope;
+    notifyListeners();
+  }
+
+  void setFilter(AlertFilter filter) {
+    _filter = filter;
+    notifyListeners();
+  }
+
+  Future<void> refresh() async {
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+    notifyListeners();
+    if (!hasLocation) unawaited(_startLocation());
+    await _sources.refresh();
+    _isRefreshing = false;
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> markRead(DisasterAlert alert) => _manager.markRead([alert.id]);
+  Future<void> markVisibleRead() =>
+      _manager.markRead(visibleAlerts.map((a) => a.id).toList());
+  Future<void> dismiss(DisasterAlert alert) => _manager.dismiss([alert]);
+  Future<void> restore(DisasterAlert alert) => _manager.restore(alert);
+  Future<void> dismissAll() => _manager.dismiss(_manager.alerts);
+  Future<void> publish(DisasterAlert alert) => _manager.publish(alert);
+  Future<void> soundTestAlert() => _manager.soundTestAlert();
+  Future<int> sendMeshTest() => _manager.sendMeshTest();
+
+  // ------------------------------------------------------------- Settings
+
+  Future<void> setNotificationsEnabled(bool enabled) async {
+    await _storage.setNotificationsEnabled(enabled);
+    notifyListeners();
+    if (enabled) await allowNotifications();
+  }
+
+  Future<void> setMeshEnabled(bool enabled) async {
+    await _storage.setMeshEnabled(enabled);
+    notifyListeners();
+    if (!enabled) return _mesh.stop();
+    await _permissions.nearbyDevices(ask: true);
+    await _mesh.start();
+  }
+
+  Future<void> retryMesh() => setMeshEnabled(true);
+
+  Future<void> setAlertRadiusKm(double km) async {
+    await _storage.setAlertRadiusKm(km);
+    notifyListeners();
+  }
+
+  Future<void> setSourceEnabled(String source, bool enabled) async {
+    final disabled = _storage.disabledSources;
+    enabled ? disabled.remove(source) : disabled.add(source);
+    await _storage.setDisabledSources(disabled);
+    enabled ? _sources.enabled.add(source) : _sources.enabled.remove(source);
+    notifyListeners();
+    if (enabled) await refresh();
+  }
+
+  // ---------------------------------------------------------- Permissions
+
+  Future<Access> locationPermission() => _permissions.location();
+  Future<Access> notificationPermission() => _permissions.notifications();
+  Future<Access> nearbyPermission() => _permissions.nearbyDevices();
+
+  Future<Access> allowLocation() async {
+    final access = await _permissions.location(ask: true);
+    if (access == Access.granted) unawaited(_startLocation());
+    return access;
+  }
+
+  Future<Access> allowNotifications() => _permissions.notifications(ask: true);
+  Future<Access> allowNearby() => _permissions.nearbyDevices(ask: true);
+  Future<void> openSystemSettings() => _permissions.openSettings();
+
+  Future<void> finishSetup() async {
+    await _storage.setSetupDone();
+    notifyListeners();
+    await startMonitoring();
+  }
+
+  /// Picks up permissions changed while the app was in the background.
+  Future<void> onResume() async {
+    if (!_monitoring) return;
+    unawaited(_startLocation());
+    if (meshEnabled && meshStatus == MeshStatus.blocked) {
+      unawaited(_mesh.start());
     }
+    await refresh();
   }
 
-  /// Sign out
-  Future<void> signOut() async {
-    await _firebaseService.signOut();
-    _currentUser = null;
-    notifyListeners();
-  }
+  // -------------------------------------------------------------- Account
 
-  String _parseAuthError(String error) {
-    if (error.contains('user-not-found')) {
-      return 'No user found with this email';
-    }
-    if (error.contains('wrong-password')) {
-      return 'Incorrect password';
-    }
-    if (error.contains('email-already-in-use')) {
-      return 'Email is already registered';
-    }
-    if (error.contains('weak-password')) {
-      return 'Password is too weak';
-    }
-    if (error.contains('invalid-email')) {
-      return 'Invalid email address';
-    }
-    return 'Authentication failed';
-  }
+  Future<void> signIn(String email, String password) =>
+      _firebase.signIn(email, password);
+  Future<void> register(String email, String password, String name) =>
+      _firebase.register(email, password, name);
+  Future<void> signOut() => _firebase.signOut();
 
-  // ============ Alert Management ============
-
-  /// Create manual alert
-  Future<DisasterAlert> createAlert({
-    required String title,
-    required String description,
-    required String severity,
-    required String alertType,
-    required double latitude,
-    required double longitude,
-    double radiusKm = 50,
-    String? instructions,
-    DateTime? expiresAt,
-  }) async {
-    return await _alertManager.createManualAlert(
-      title: title,
-      description: description,
-      severity: severity,
-      alertType: alertType,
-      latitude: latitude,
-      longitude: longitude,
-      radiusKm: radiusKm,
-      instructions: instructions,
-      expiresAt: expiresAt,
-    );
-  }
-
-  /// Trigger test alert
-  Future<void> triggerTestAlert() async {
-    await _alertManager.triggerTestAlert();
-  }
-
-  /// Broadcast test alert via mesh network
-  Future<int> broadcastTestAlert() async {
-    final testAlert = DisasterAlert(
-      id: 'mesh-test-${DateTime.now().millisecondsSinceEpoch}',
-      title: 'Mesh Broadcast Test',
-      description:
-          'This is a test alert sent via mesh network from another device!',
-      severity: 'warning',
-      alertType: 'test',
-      source: 'mesh_network',
-      latitude: _locationService.latitude ?? 0,
-      longitude: _locationService.longitude ?? 0,
-      timestamp: DateTime.now(),
-    );
-
-    final count = await _meshNetwork.broadcastAlert(testAlert);
-    debugPrint('Broadcast test alert to $count peers');
-    return count;
-  }
-
-  /// Mark alert as read
-  Future<void> markAsRead(String alertId) async {
-    await _alertManager.markAsRead(alertId);
-  }
-
-  /// Mark all as read
-  Future<void> markAllAsRead() async {
-    await _alertManager.markAllAsRead();
-  }
-
-  /// Delete alert
-  Future<void> deleteAlert(String alertId) async {
-    await _alertManager.deleteAlert(alertId);
-  }
-
-  /// Get alert by ID
-  DisasterAlert? getAlert(String id) {
-    return _alertManager.getAlert(id);
-  }
-
-  // ============ Filters ============
-
-  /// Set severity filter
-  void setSeverityFilter(String? severity) {
-    _severityFilter = severity;
-    notifyListeners();
-  }
-
-  /// Set type filter
-  void setTypeFilter(String? type) {
-    _typeFilter = type;
-    notifyListeners();
-  }
-
-  /// Toggle unread only filter
-  void toggleUnreadOnly() {
-    _showUnreadOnly = !_showUnreadOnly;
-    notifyListeners();
-  }
-
-  /// Clear all filters
-  void clearFilters() {
-    _severityFilter = null;
-    _typeFilter = null;
-    _showUnreadOnly = false;
-    notifyListeners();
-  }
-
-  // ============ Settings ============
-
-  /// Toggle mesh network
-  Future<void> toggleMeshNetwork(bool enabled) async {
-    await _localStorage.setMeshNetworkEnabled(enabled);
-    if (enabled) {
-      // Initialize first, then start
-      final initialized = await _meshNetwork.initialize();
-      if (initialized) {
-        await _meshNetwork.start();
-      } else {
-        _error = 'Failed to initialize mesh network. Check permissions.';
-      }
-    } else {
-      await _meshNetwork.stop();
-    }
-    notifyListeners();
-  }
-
-  /// Toggle notifications
-  Future<void> toggleNotifications(bool enabled) async {
-    await _localStorage.setNotificationsEnabled(enabled);
-    notifyListeners();
-  }
-
-  /// Toggle SMS alerts
-  Future<void> toggleSmsAlerts(bool enabled) async {
-    await _localStorage.setSmsAlertsEnabled(enabled);
-    notifyListeners();
-  }
-
-  /// Set alert radius
-  Future<void> setAlertRadius(double radiusKm) async {
-    await _localStorage.setAlertRadius(radiusKm);
-    notifyListeners();
-  }
-
-  // Settings getters
-  bool get notificationsEnabled => _localStorage.notificationsEnabled;
-  bool get meshNetworkEnabled => _localStorage.meshNetworkEnabled;
-  bool get smsAlertsEnabled => _localStorage.smsAlertsEnabled;
-  double get alertRadius => _localStorage.alertRadius;
-  Map<String, bool> get sourceSettings => _sourceSettings;
-
-  /// Toggle a specific alert source
-  Future<void> toggleSource(String source, bool enabled) async {
-    _sourceSettings[source] = enabled;
-    // We could persist this to local storage here if needed
-    // For now we'll just update the disaster service
-    _alertManager.updateSourceSettings(_sourceSettings);
-    notifyListeners();
-  }
-
-  // ============ Cleanup ============
-
-  /// Cleanup old data
-  Future<void> cleanup() async {
-    await _alertManager.cleanup();
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
   @override
   void dispose() {
-    _alertManager.dispose();
-    _connectivityService.dispose();
+    _disposed = true;
+    _clock?.cancel();
+    for (final sub in _subs) {
+      sub.cancel();
+    }
+    _openRequests.close();
+    _manager.dispose();
+    _sources.dispose();
+    _mesh.dispose();
+    _firebase.dispose();
+    _notifications.dispose();
+    _location.dispose();
     super.dispose();
   }
 }

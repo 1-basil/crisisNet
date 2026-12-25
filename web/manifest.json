@@ -1,11 +1,11 @@
 {
-    "name": "crisisnet",
-    "short_name": "crisisnet",
+    "name": "CrisisNet",
+    "short_name": "CrisisNet",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "establisihing an effective system for real time communication of disaster alert to authorities and the public",
+    "background_color": "#F5F5F2",
+    "theme_color": "#F5F5F2",
+    "description": "Disaster alerts for the area around you, passed phone to phone when the network is down.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

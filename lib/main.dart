@@ -1,147 +1,100 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:firebase_core/firebase_core.dart';
-import 'config/app_theme.dart';
-import 'config/env_config.dart';
+
 import 'providers/app_provider.dart';
-import 'screens/home/home_screen.dart';
-// Auth screen import - uncomment when using authentication flow
-// import 'screens/auth/auth_screen.dart';
+import 'screens/alert_detail_screen.dart';
+import 'screens/home_screen.dart';
+import 'screens/setup_screen.dart';
+import 'theme/app_theme.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Load environment config FIRST
-  await EnvConfig.init();
-
-  // Initialize Firebase ONCE (check if already initialized to prevent hot reload errors)
-  try {
-    await Firebase.initializeApp(
-      options: FirebaseOptions(
-        apiKey: EnvConfig.firebaseApiKey,
-        authDomain: EnvConfig.firebaseAuthDomain,
-        projectId: EnvConfig.firebaseProjectId,
-        storageBucket: EnvConfig.firebaseStorageBucket,
-        messagingSenderId: EnvConfig.firebaseMessagingSenderId,
-        appId: EnvConfig.firebaseAppId,
-        databaseURL: EnvConfig.firebaseDatabaseUrl,
-      ),
-    );
-  } catch (e) {
-    // Firebase already initialized (e.g., during hot reload)
-    if (!e.toString().contains('duplicate-app')) {
-      rethrow; // Re-throw if it's a different error
-    }
-  }
-
-  // System UI
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: AppTheme.darkBackground,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ),
-  );
-
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Barlow',
+    ], await rootBundle.loadString('assets/fonts/Barlow-OFL.txt'));
+  });
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
-
-  runApp(const CrisisNetApp());
+  final provider = AppProvider();
+  unawaited(provider.initialize());
+  runApp(CrisisNetApp(provider: provider));
 }
 
-class CrisisNetApp extends StatelessWidget {
-  const CrisisNetApp({super.key});
+class CrisisNetApp extends StatefulWidget {
+  final AppProvider provider;
+  const CrisisNetApp({super.key, required this.provider});
 
   @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => AppProvider()..initialize(),
-      child: MaterialApp(
-        title: 'CrisisNet',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme,
-        home: const AppWrapper(),
-      ),
-    );
+  State<CrisisNetApp> createState() => _CrisisNetAppState();
+}
+
+class _CrisisNetAppState extends State<CrisisNetApp> {
+  final _navigator = GlobalKey<NavigatorState>();
+  late final StreamSubscription<Object?> _openRequests;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _openRequests = widget.provider.openRequests.listen((alert) {
+      _navigator.currentState?.push(AlertDetailScreen.route(alert));
+    });
+    _lifecycle = AppLifecycleListener(onResume: widget.provider.onResume);
   }
-}
-
-class AppWrapper extends StatelessWidget {
-  const AppWrapper({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Consumer<AppProvider>(
-      builder: (context, provider, _) {
-        if (provider.isLoading && !provider.isInitialized) {
-          return const SplashScreen();
-        }
-        return const HomeScreen();
+  void dispose() {
+    _openRequests.cancel();
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ChangeNotifierProvider.value(
+    value: widget.provider,
+    child: MaterialApp(
+      title: 'CrisisNet',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: _navigator,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      builder: (context, child) {
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+            statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+            systemNavigationBarColor: context.colors.surface,
+            systemNavigationBarIconBrightness: dark
+                ? Brightness.light
+                : Brightness.dark,
+          ),
+          child: child!,
+        );
       },
-    );
-  }
+      home: const _Start(),
+    ),
+  );
 }
 
-class SplashScreen extends StatelessWidget {
-  const SplashScreen({super.key});
+class _Start extends StatelessWidget {
+  const _Start();
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.darkBackground,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: AppTheme.emergencyGradient,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primaryRed.withValues(alpha: 0.4),
-                    blurRadius: 30,
-                    spreadRadius: 5,
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.warning_amber_rounded,
-                size: 64,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 32),
-            const Text(
-              'CrisisNet',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.textPrimary,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Real-Time Disaster Alerts',
-              style: TextStyle(fontSize: 16, color: AppTheme.textMuted),
-            ),
-            const SizedBox(height: 48),
-            const SizedBox(
-              width: 32,
-              height: 32,
-              child: CircularProgressIndicator(
-                strokeWidth: 3,
-                valueColor: AlwaysStoppedAnimation<Color>(AppTheme.primaryRed),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    final ready = context.select<AppProvider, bool>((p) => p.isReady);
+    // Reading saved alerts takes a few frames. The launch screen has the
+    // same background, so an empty page here is not noticeable.
+    if (!ready) return const Scaffold();
+    final setupDone = context.select<AppProvider, bool>((p) => p.setupDone);
+    return setupDone ? const HomeScreen() : const SetupScreen();
   }
 }
